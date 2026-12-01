@@ -1,13 +1,20 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { addLead, updateLeadStatus, deleteLead, addLeadRemark, assignLead, createLeadReminder } from './actions'
+import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, createLeadReminder } from './actions'
+import {
+  CRM_LEAD_TEMPLATE_COLUMNS,
+  downloadEmptyLeadsExcelTemplate,
+  parseLeadsSpreadsheet,
+  type BulkLeadRow,
+} from '@/utils/crm-leads-excel'
 import {
   Globe, Instagram, Facebook, Mail, Smartphone, Linkedin, Twitter,
   Plus, Trash2, ChevronDown, MessageSquare, Clock, CheckCircle2,
   X, History, User, Send,
-  TrendingUp, CalendarClock, UsersRound, Target, BellPlus, Search, ArrowUpRight
+  TrendingUp, CalendarClock, UsersRound, Target, BellPlus, Search, ArrowUpRight,
+  Download, FileSpreadsheet, Upload, AlertCircle
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -99,6 +106,68 @@ export function LeadsPage({
   const [remarkLoading, setRemarkLoading] = useState(false)
   const [reminderLoading, setReminderLoading] = useState(false)
   const [reminderError, setReminderError] = useState('')
+
+  // Bulk Excel Upload Modal State
+  const bulkFileInputRef = useRef<HTMLInputElement>(null)
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkRows, setBulkRows] = useState<BulkLeadRow[]>([])
+  const [bulkFileName, setBulkFileName] = useState('')
+  const [bulkError, setBulkError] = useState('')
+  const [bulkDefaultOwner, setBulkDefaultOwner] = useState<string>(access.userId ?? '')
+  const [bulkDefaultCampaign, setBulkDefaultCampaign] = useState<string>('')
+  const [bulkUploading, setBulkUploading] = useState(false)
+
+  function resetBulkState() {
+    setBulkRows([])
+    setBulkFileName('')
+    setBulkError('')
+    setBulkDefaultOwner(access.userId ?? '')
+    setBulkDefaultCampaign('')
+    if (bulkFileInputRef.current) bulkFileInputRef.current.value = ''
+  }
+
+  async function handleBulkFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    setBulkError('')
+    setBulkRows([])
+    setBulkFileName('')
+    if (!file) return
+    try {
+      const parsed = await parseLeadsSpreadsheet(file)
+      setBulkRows(parsed)
+      setBulkFileName(file.name)
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not read this Excel sheet.'
+      setBulkError(message)
+      toast.error(message)
+    }
+  }
+
+  async function handleBulkImport() {
+    if (bulkRows.length === 0) return
+    setBulkError('')
+    setBulkUploading(true)
+    try {
+      const result = await bulkImportLeads(workspaceId, bulkRows, {
+        defaultOwnerUserId: bulkDefaultOwner || undefined,
+        defaultCampaignId: bulkDefaultCampaign || undefined,
+      })
+      const msg = `${result.importedCount} lead${result.importedCount === 1 ? '' : 's'} uploaded successfully.`
+      toast.success(msg)
+      setSuccess(msg)
+      setBulkOpen(false)
+      resetBulkState()
+      router.refresh()
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Bulk lead upload failed.'
+      setBulkError(message)
+      toast.error('Please fix the issues in your Excel sheet and try again.')
+    } finally {
+      setBulkUploading(false)
+    }
+  }
+
+  const bulkInvalidRowsCount = bulkRows.filter((row) => !row.company_name.trim() || !row.contact_name.trim()).length
 
   function handleAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -287,6 +356,16 @@ export function LeadsPage({
             <History className="h-4 w-4" />
             {showDeleted ? 'Hide archive' : 'Archive'}
           </button>
+          {canAssignLeads && (
+            <button
+              type="button"
+              onClick={() => { resetBulkState(); setBulkOpen(true) }}
+              className="btn btn-outline min-h-11 gap-2 border-base-300 bg-base-100 text-base-content/80 hover:bg-base-200"
+            >
+              <Upload className="h-4 w-4" />
+              Bulk upload Excel
+            </button>
+          )}
           <button
             onClick={() => { setShowForm(!showForm); setError(''); setSuccess('') }}
             className="btn btn-primary min-h-11 gap-2"
@@ -551,7 +630,24 @@ export function LeadsPage({
             <p className="mt-1 max-w-sm text-sm leading-6 text-slate-500">
               {search || filterStatus !== 'ALL' ? 'Try a different search or status filter.' : 'Add a lead to start building your pipeline.'}
             </p>
-            {!search && filterStatus === 'ALL' && !showDeleted && <button onClick={() => setShowForm(true)} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"><Plus className="h-4 w-4" />Add first lead</button>}
+            {!search && filterStatus === 'ALL' && !showDeleted && (
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <button onClick={() => setShowForm(true)} className="btn btn-primary min-h-10 gap-2">
+                  <Plus className="h-4 w-4" />
+                  Add first lead
+                </button>
+                {canAssignLeads && (
+                  <button
+                    type="button"
+                    onClick={() => { resetBulkState(); setBulkOpen(true) }}
+                    className="btn btn-outline min-h-10 gap-2"
+                  >
+                    <FileSpreadsheet className="h-4 w-4" />
+                    Bulk upload Excel
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
@@ -915,6 +1011,220 @@ export function LeadsPage({
         </DialogContent>
       )}
       </Dialog>
+
+      {/* ─── BULK EXCEL UPLOAD MODAL ────────────────────────────────────────────── */}
+      {canAssignLeads && (
+        <Dialog open={bulkOpen} onOpenChange={(open) => { setBulkOpen(open); if (!open) resetBulkState() }}>
+          <DialogContent className="flex max-h-[92vh] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 shadow-2xl sm:rounded-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 pr-14 sm:px-6 sm:pr-16">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-100">
+                  <FileSpreadsheet className="h-5 w-5" />
+                </span>
+                <div>
+                  <DialogTitle className="text-lg font-semibold tracking-tight text-slate-950">Bulk upload leads from Excel</DialogTitle>
+                  <DialogDescription className="mt-0.5 text-xs leading-5 text-slate-600">
+                    Download the empty Excel sheet to view the required columns, fill in your leads, and upload the file to import up to 500 leads at once.
+                  </DialogDescription>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-5 overflow-y-auto p-5 sm:p-6">
+              {/* Step 1: Download empty template */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">1. Download empty Excel template</p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Empty workbook pre-formatted with all CRM lead columns so you can see the exact column layout.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadEmptyLeadsExcelTemplate()
+                      toast.success('Empty Excel template downloaded.')
+                    }}
+                    className="btn btn-outline btn-sm shrink-0 gap-2 border-indigo-200 bg-white text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download empty Excel (.xlsx)
+                  </button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {CRM_LEAD_TEMPLATE_COLUMNS.map((col) => (
+                    <span
+                      key={col.key}
+                      title={col.hint}
+                      className={`badge badge-sm ${col.required ? 'badge-primary badge-soft font-semibold' : 'badge-ghost text-slate-600'}`}
+                    >
+                      {col.label}{col.required ? ' *' : ''}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Step 2: Upload Excel + Optional defaults */}
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="crm-leads-excel-file" className="block text-sm font-semibold text-slate-900">
+                    2. Upload filled Excel (.xlsx) or CSV (.csv)
+                  </label>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Columns marked with * are required. Leave Status empty to default to NEW.
+                  </p>
+                  <input
+                    ref={bulkFileInputRef}
+                    id="crm-leads-excel-file"
+                    type="file"
+                    accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                    onChange={handleBulkFileChange}
+                    disabled={bulkUploading}
+                    className="file-input file-input-bordered mt-2.5 w-full bg-white text-sm"
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label htmlFor="bulk-default-owner" className="block text-xs font-semibold text-slate-700">
+                      Default assignee (when Assigned To column is blank)
+                    </label>
+                    <select
+                      id="bulk-default-owner"
+                      value={bulkDefaultOwner}
+                      onChange={(e) => setBulkDefaultOwner(e.target.value)}
+                      disabled={bulkUploading}
+                      className="select select-bordered select-sm h-10 w-full bg-white text-xs font-medium"
+                    >
+                      <option value={access.userId}>Assign to Me</option>
+                      {members
+                        ?.filter((m) => m.status === 'ACTIVE' && m.user_id && m.user_id !== access.userId)
+                        .map((m) => (
+                          <option key={m.user_id} value={m.user_id}>
+                            {m.name || m.email}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="bulk-default-campaign" className="block text-xs font-semibold text-slate-700">
+                      Default campaign (when Campaign column is blank)
+                    </label>
+                    <select
+                      id="bulk-default-campaign"
+                      value={bulkDefaultCampaign}
+                      onChange={(e) => setBulkDefaultCampaign(e.target.value)}
+                      disabled={bulkUploading}
+                      className="select select-bordered select-sm h-10 w-full bg-white text-xs font-medium"
+                    >
+                      <option value="">No Campaign</option>
+                      {campaigns?.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {bulkError && (
+                <div role="alert" className="alert alert-error alert-soft items-start text-xs">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="whitespace-pre-line leading-5">{bulkError}</span>
+                </div>
+              )}
+
+              {/* Step 3: Preview */}
+              {bulkRows.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <span>
+                        <span className="font-semibold text-slate-900">{bulkFileName}</span> · {bulkRows.length} lead{bulkRows.length === 1 ? '' : 's'} ready
+                      </span>
+                    </p>
+                    {bulkInvalidRowsCount > 0 && (
+                      <span className="badge badge-error badge-soft badge-sm">
+                        {bulkInvalidRowsCount} row{bulkInvalidRowsCount === 1 ? '' : 's'} missing Company or Contact name
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="max-h-60 overflow-auto rounded-xl border border-slate-200">
+                    <table className="table table-xs table-zebra">
+                      <thead className="sticky top-0 bg-slate-100 text-[11px] text-slate-600">
+                        <tr>
+                          <th>Row</th>
+                          <th>Company / School</th>
+                          <th>Contact</th>
+                          <th>Email</th>
+                          <th>Phone</th>
+                          <th>City</th>
+                          <th>Source</th>
+                          <th>Status</th>
+                          <th>Assigned To</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bulkRows.slice(0, 15).map((row) => (
+                          <tr key={row.rowNumber}>
+                            <td className="text-slate-400">{row.rowNumber}</td>
+                            <td className={row.company_name ? 'font-medium text-slate-900' : 'font-semibold text-error'}>
+                              {row.company_name || 'Missing'}
+                            </td>
+                            <td className={row.contact_name ? 'text-slate-700' : 'font-semibold text-error'}>
+                              {row.contact_name || 'Missing'}
+                            </td>
+                            <td className="text-slate-600">{row.email || '—'}</td>
+                            <td className="text-slate-600">{row.phone || '—'}</td>
+                            <td className="text-slate-600">{row.city_location || '—'}</td>
+                            <td className="text-slate-600">{row.source || 'Website'}</td>
+                            <td>
+                              <span className="badge badge-ghost badge-xs">{row.status || 'NEW'}</span>
+                            </td>
+                            <td className="text-slate-600">{row.assigned_to || 'Default'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {bulkRows.length > 15 && (
+                    <p className="text-[11px] text-slate-500">Showing first 15 of {bulkRows.length} rows.</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={() => { setBulkOpen(false); resetBulkState() }}
+                disabled={bulkUploading}
+                className="btn btn-ghost btn-sm min-h-10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkImport}
+                disabled={bulkUploading || bulkRows.length === 0 || bulkInvalidRowsCount > 0}
+                className="btn btn-primary btn-sm min-h-10 gap-2"
+              >
+                {bulkUploading ? <span className="loading loading-spinner loading-xs" /> : <Upload className="h-4 w-4" />}
+                {bulkUploading
+                  ? 'Uploading leads…'
+                  : bulkRows.length > 0
+                    ? `Upload ${bulkRows.length} lead${bulkRows.length === 1 ? '' : 's'}`
+                    : 'Upload leads'}
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   )
 }
