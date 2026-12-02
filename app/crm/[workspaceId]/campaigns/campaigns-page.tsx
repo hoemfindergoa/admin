@@ -7,9 +7,10 @@ import { Megaphone, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 const CHANNELS = ['Email', 'SMS', 'WhatsApp', 'Instagram', 'Facebook', 'Google Ads', 'Referral', 'Event', 'Other']
-const STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED']
+const STATUSES = ['PLANNING', 'ACTIVE', 'COMPLETED']
 
 const statusColors: Record<string, string> = {
+  PLANNING:  'bg-zinc-100 text-zinc-600',
   DRAFT:     'bg-zinc-100 text-zinc-600',
   ACTIVE:    'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20',
   PAUSED:    'bg-amber-50 text-amber-700 ring-1 ring-amber-600/20',
@@ -45,7 +46,12 @@ export function CampaignsPage({
 
     startTransition(async () => {
       try {
-        await addCampaign(workspaceId, formData)
+        const result = await addCampaign(workspaceId, formData)
+        if (!result.ok) {
+          toast.error(result.error)
+          setError(result.error)
+          return
+        }
         toast.success('Campaign created successfully.')
         setSuccess('Campaign created!')
         setShowForm(false)
@@ -61,7 +67,12 @@ export function CampaignsPage({
   function handleStatusChange(id: string, status: string) {
     startTransition(async () => {
       try {
-        await updateCampaignStatus(workspaceId, id, status)
+        const result = await updateCampaignStatus(workspaceId, id, status)
+        if (!result.ok) {
+          toast.error(result.error)
+          setError(result.error)
+          return
+        }
         toast.success('Campaign status updated.')
         router.refresh()
       } catch (err: any) {
@@ -75,7 +86,12 @@ export function CampaignsPage({
     if (!confirm('Delete this campaign?')) return
     startTransition(async () => {
       try {
-        await deleteCampaign(workspaceId, id)
+        const result = await deleteCampaign(workspaceId, id)
+        if (!result.ok) {
+          toast.error(result.error)
+          setError(result.error)
+          return
+        }
         toast.success('Campaign deleted successfully.')
         router.refresh()
       } catch (err: any) {
@@ -130,7 +146,7 @@ export function CampaignsPage({
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-[13px] font-semibold text-zinc-700">Status</label>
-                <select name="status" defaultValue="DRAFT"
+                <select name="status" defaultValue="PLANNING"
                   className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all">
                   {STATUSES.map(s => <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>)}
                 </select>
@@ -159,7 +175,7 @@ export function CampaignsPage({
                 <select name="owner_user_id"
                   className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all">
                   <option value="">Unassigned</option>
-                  {members?.map(m => <option key={m.user_id} value={m.user_id}>{m.name || m.email || m.user_id}</option>)}
+                  {members?.filter((m) => m.status === 'ACTIVE' && m.user_id).map(m => <option key={m.user_id} value={m.user_id}>{m.name || m.email || m.user_id}</option>)}
                 </select>
               </div>
             </div>
