@@ -403,6 +403,7 @@ async function parseXlsx(file: File): Promise<string[][]> {
   const sheetKey =
     (entries.has('xl/worksheets/sheet1.xml') ? 'xl/worksheets/sheet1.xml' : null) ??
     [...entries.keys()].find((key) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(key)) ??
+    [...entries.keys()].find((key) => key.startsWith('xl/worksheets/') && key.endsWith('.xml')) ??
     null
 
   if (!sheetKey) throw new Error('Could not find a worksheet inside this Excel file.')
@@ -462,12 +463,23 @@ function normalizeDateCell(raw: string): string {
       return date.toISOString().slice(0, 10)
     }
   }
-  const dmy = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/)
+  const ymd = value.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s].*)?$/)
+  if (ymd) {
+    const [, year, month, day] = ymd
+    if (year && month && day) {
+      return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+    }
+  }
+  const dmy = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s.*)?$/)
   if (dmy) {
     const [, day, month, year] = dmy
     if (day && month && year) {
       return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
     }
+  }
+  const parsed = new Date(value)
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10)
   }
   return value
 }

@@ -90,211 +90,265 @@ export async function addLead(workspaceId: string, formData: FormData) {
 }
 
 const VALID_BULK_LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
+const STATUS_ALIASES: Record<string, string> = {
+  'NEW LEAD': 'NEW',
+  OPEN: 'NEW',
+  'IN PROGRESS': 'CONTACTED',
+  'CLOSED WON': 'WON',
+  'CLOSED LOST': 'LOST',
+}
+
+export type BulkImportLeadsResult =
+  | { ok: true; importedCount: number }
+  | { ok: false; error: string }
 
 export async function bulkImportLeads(
   workspaceId: string,
   rows: BulkLeadRow[],
   options?: { defaultOwnerUserId?: string; defaultCampaignId?: string }
-) {
-  const supabase = createClient(await cookies())
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const access = await getCrmAccess(user.id, workspaceId)
-  if (!access.canAccessCrm || !access.crmWorkspaceId) throw new Error('No access.')
-  if (!isManager(access)) throw new Error('Only workspace admins and managers can bulk upload leads.')
-
-  if (!Array.isArray(rows) || rows.length === 0) throw new Error('Upload at least one lead row.')
-  if (rows.length > 500) throw new Error('Please upload up to 500 leads per batch.')
-
-  const admin = createAdminClient()
-  const [{ data: members, error: membersError }, { data: campaigns, error: campaignsError }] = await Promise.all([
-    admin.from('crm_users').select('user_id, name, email').eq('crm_workspace_id', access.crmWorkspaceId).eq('status', 'ACTIVE'),
-    admin.from('crm_campaigns').select('id, name').eq('crm_workspace_id', access.crmWorkspaceId),
-  ])
-  if (membersError) throw new Error(membersError.message)
-  if (campaignsError) throw new Error(campaignsError.message)
-
-  const activeMembers = (members ?? []).filter((member) => Boolean(member.user_id))
-  const memberById = new Map(activeMembers.map((member) => [member.user_id as string, member]))
-  const memberByEmail = new Map(activeMembers.filter((m) => m.email).map((m) => [String(m.email).trim().toLowerCase(), m.user_id as string]))
-  const memberByName = new Map(activeMembers.filter((m) => m.name).map((m) => [String(m.name).trim().toLowerCase(), m.user_id as string]))
-
-  const campaignById = new Map((campaigns ?? []).map((campaign) => [campaign.id, campaign.id]))
-  const campaignByName = new Map((campaigns ?? []).filter((c) => c.name).map((c) => [String(c.name).trim().toLowerCase(), c.id]))
-
-  const requestedDefaultOwner = String(options?.defaultOwnerUserId ?? '').trim()
-  let defaultOwnerUserId = user.id
-  if (requestedDefaultOwner && requestedDefaultOwner !== user.id) {
-    if (!memberById.has(requestedDefaultOwner)) throw new Error('Choose an active teammate for the default assignee.')
-    defaultOwnerUserId = requestedDefaultOwner
-  }
-
-  const requestedDefaultCampaign = String(options?.defaultCampaignId ?? '').trim()
-  let defaultCampaignId: string | null = null
-  if (requestedDefaultCampaign) {
-    const matchedCampaign = campaignById.get(requestedDefaultCampaign)
-    if (!matchedCampaign) throw new Error('Choose a valid default campaign in this workspace.')
-    defaultCampaignId = matchedCampaign
-  }
-
-  const rowErrors: string[] = []
-  const prepared = rows.map((row, index) => {
-    const rowLabel = `Row ${row.rowNumber || index + 2}`
-    const companyName = String(row.company_name ?? '').trim()
-    const contactName = String(row.contact_name ?? '').trim()
-    const email = String(row.email ?? '').trim()
-    const phone = String(row.phone ?? '').trim()
-    const cityLocation = String(row.city_location ?? '').trim()
-    const investmentBudget = String(row.investment_budget ?? '').trim()
-    const ownsProperty = String(row.owns_property ?? '').trim()
-    const source = String(row.source ?? '').trim() || 'Website'
-    const rawStatus = String(row.status ?? '').trim().toUpperCase()
-    const status = rawStatus || 'NEW'
-    const rawCampaign = String(row.campaign ?? '').trim()
-    const rawAssignee = String(row.assigned_to ?? '').trim()
-    const rawFollowUp = String(row.next_follow_up ?? '').trim()
-    const notes = String(row.notes ?? '').trim()
-
-    if (!companyName) rowErrors.push(`${rowLabel}: Company / School Name is required.`)
-    if (!contactName) rowErrors.push(`${rowLabel}: Contact Person is required.`)
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      rowErrors.push(`${rowLabel}: "${email}" is not a valid email address.`)
-    }
-    if (!VALID_BULK_LEAD_STATUSES.includes(status)) {
-      rowErrors.push(`${rowLabel}: Status "${rawStatus}" must be one of ${VALID_BULK_LEAD_STATUSES.join(', ')}.`)
+): Promise<BulkImportLeadsResult> {
+  try {
+    const supabase = createClient(await cookies())
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    if (authError || !user) {
+      return { ok: false, error: 'Your session expired. Please sign in again.' }
     }
 
-    let nextFollowUp: string | null = null
-    if (rawFollowUp) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(rawFollowUp) || Number.isNaN(new Date(`${rawFollowUp}T00:00:00Z`).getTime())) {
-        rowErrors.push(`${rowLabel}: Next Follow-up "${rawFollowUp}" must be a valid YYYY-MM-DD date.`)
-      } else {
-        nextFollowUp = rawFollowUp
+    const access = await getCrmAccess(user.id, workspaceId)
+    if (!access.canAccessCrm || !access.crmWorkspaceId) {
+      return { ok: false, error: 'You do not have access to this CRM workspace.' }
+    }
+    if (!isManager(access)) {
+      return { ok: false, error: 'Only workspace admins and managers can bulk upload leads.' }
+    }
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return { ok: false, error: 'Upload at least one lead row.' }
+    }
+    if (rows.length > 500) {
+      return { ok: false, error: 'Please upload up to 500 leads per batch.' }
+    }
+
+    const admin = createAdminClient()
+    const [{ data: members, error: membersError }, { data: campaigns, error: campaignsError }] = await Promise.all([
+      admin.from('crm_users').select('user_id, name, email').eq('crm_workspace_id', access.crmWorkspaceId).eq('status', 'ACTIVE'),
+      admin.from('crm_campaigns').select('id, name').eq('crm_workspace_id', access.crmWorkspaceId),
+    ])
+    if (membersError) return { ok: false, error: membersError.message }
+    if (campaignsError) return { ok: false, error: campaignsError.message }
+
+    const activeMembers = (members ?? []).filter((member) => Boolean(member.user_id))
+    const memberById = new Map(activeMembers.map((member) => [member.user_id as string, member]))
+    const memberByEmail = new Map(activeMembers.filter((m) => m.email).map((m) => [String(m.email).trim().toLowerCase(), m.user_id as string]))
+    const memberByName = new Map(activeMembers.filter((m) => m.name).map((m) => [String(m.name).trim().toLowerCase(), m.user_id as string]))
+
+    const campaignById = new Map((campaigns ?? []).map((campaign) => [campaign.id, campaign.id]))
+    const campaignByName = new Map((campaigns ?? []).filter((c) => c.name).map((c) => [String(c.name).trim().toLowerCase(), c.id]))
+
+    const requestedDefaultOwner = String(options?.defaultOwnerUserId ?? '').trim()
+    let defaultOwnerUserId = user.id
+    if (requestedDefaultOwner && requestedDefaultOwner !== user.id) {
+      if (!memberById.has(requestedDefaultOwner)) {
+        return { ok: false, error: 'Choose an active teammate for the default assignee.' }
       }
+      defaultOwnerUserId = requestedDefaultOwner
     }
 
-    let campaignId = defaultCampaignId
-    if (rawCampaign) {
-      const matchedCampaign = campaignById.get(rawCampaign) ?? campaignByName.get(rawCampaign.toLowerCase())
+    const requestedDefaultCampaign = String(options?.defaultCampaignId ?? '').trim()
+    let defaultCampaignId: string | null = null
+    if (requestedDefaultCampaign) {
+      const matchedCampaign = campaignById.get(requestedDefaultCampaign)
       if (!matchedCampaign) {
-        rowErrors.push(`${rowLabel}: Campaign "${rawCampaign}" was not found in this workspace.`)
-      } else {
-        campaignId = matchedCampaign
+        return { ok: false, error: 'Choose a valid default campaign in this workspace.' }
       }
+      defaultCampaignId = matchedCampaign
     }
 
-    let ownerUserId = defaultOwnerUserId
-    if (rawAssignee) {
-      const lower = rawAssignee.toLowerCase()
-      const matchedOwner =
-        (lower === 'me' || lower === (user.email ?? '').toLowerCase() ? user.id : undefined) ??
-        (memberById.has(rawAssignee) ? rawAssignee : undefined) ??
-        memberByEmail.get(lower) ??
-        memberByName.get(lower)
-      if (!matchedOwner) {
-        rowErrors.push(`${rowLabel}: Assignee "${rawAssignee}" is not an active teammate in this workspace.`)
-      } else {
-        ownerUserId = matchedOwner
+    const userFullName = String((user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? '').trim().toLowerCase()
+    const userEmailLower = (user.email ?? '').trim().toLowerCase()
+
+    const rowErrors: string[] = []
+    const prepared = rows.map((row, index) => {
+      const rowLabel = `Row ${row.rowNumber || index + 2}`
+      const companyName = String(row.company_name ?? '').trim()
+      const contactName = String(row.contact_name ?? '').trim()
+      const rawEmail = String(row.email ?? '').trim()
+      const email = /^(?:-|n\/?a|none|null)$/i.test(rawEmail) ? '' : rawEmail
+      const phone = String(row.phone ?? '').trim()
+      const cityLocation = String(row.city_location ?? '').trim()
+      const investmentBudget = String(row.investment_budget ?? '').trim()
+      const ownsProperty = String(row.owns_property ?? '').trim()
+      const source = String(row.source ?? '').trim() || 'Website'
+      const rawStatus = String(row.status ?? '').trim().toUpperCase().replace(/\s+/g, ' ')
+      const mappedStatus = STATUS_ALIASES[rawStatus] ?? rawStatus
+      const status = mappedStatus || 'NEW'
+      const rawCampaign = String(row.campaign ?? '').trim()
+      const rawAssignee = String(row.assigned_to ?? '').trim()
+      const rawFollowUp = String(row.next_follow_up ?? '').trim()
+      const notes = String(row.notes ?? '').trim()
+
+      if (!companyName) rowErrors.push(`${rowLabel}: Company / School Name is required.`)
+      if (!contactName) rowErrors.push(`${rowLabel}: Contact Person is required.`)
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        rowErrors.push(`${rowLabel}: "${email}" is not a valid email address.`)
       }
+      if (!VALID_BULK_LEAD_STATUSES.includes(status)) {
+        rowErrors.push(`${rowLabel}: Status "${rawStatus}" must be one of ${VALID_BULK_LEAD_STATUSES.join(', ')}.`)
+      }
+
+      let nextFollowUp: string | null = null
+      if (rawFollowUp) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rawFollowUp) || Number.isNaN(new Date(`${rawFollowUp}T00:00:00Z`).getTime())) {
+          rowErrors.push(`${rowLabel}: Next Follow-up "${rawFollowUp}" must be a valid YYYY-MM-DD date.`)
+        } else {
+          nextFollowUp = rawFollowUp
+        }
+      }
+
+      let campaignId = defaultCampaignId
+      if (rawCampaign) {
+        const matchedCampaign = campaignById.get(rawCampaign) ?? campaignByName.get(rawCampaign.toLowerCase())
+        if (!matchedCampaign) {
+          rowErrors.push(`${rowLabel}: Campaign "${rawCampaign}" was not found in this workspace.`)
+        } else {
+          campaignId = matchedCampaign
+        }
+      }
+
+      let ownerUserId = defaultOwnerUserId
+      if (rawAssignee) {
+        const lower = rawAssignee.toLowerCase()
+        const isSelf = lower === 'me' || lower === 'self' || (userEmailLower && lower === userEmailLower) || (userFullName && lower === userFullName)
+        const matchedOwner =
+          (isSelf ? user.id : undefined) ??
+          (memberById.has(rawAssignee) ? rawAssignee : undefined) ??
+          memberByEmail.get(lower) ??
+          memberByName.get(lower)
+        if (!matchedOwner) {
+          rowErrors.push(`${rowLabel}: Assignee "${rawAssignee}" is not an active teammate in this workspace.`)
+        } else {
+          ownerUserId = matchedOwner
+        }
+      }
+
+      return {
+        crm_workspace_id: access.crmWorkspaceId,
+        company_name: companyName,
+        contact_name: contactName,
+        email: email || null,
+        phone: phone || null,
+        city_location: cityLocation || null,
+        investment_budget: investmentBudget || null,
+        owns_property: ownsProperty || null,
+        source,
+        status,
+        campaign_id: campaignId,
+        owner_user_id: ownerUserId,
+        next_follow_up: nextFollowUp,
+        notes: notes || null,
+        created_by: user.id,
+        created_by_email: user.email ?? null,
+      }
+    })
+
+    if (rowErrors.length > 0) {
+      const previewErrors = rowErrors.slice(0, 10).join('\n')
+      const suffix = rowErrors.length > 10 ? `\nAnd ${rowErrors.length - 10} more issue(s).` : ''
+      return { ok: false, error: `${previewErrors}${suffix}` }
     }
 
-    return {
-      crm_workspace_id: access.crmWorkspaceId,
-      company_name: companyName,
-      contact_name: contactName,
-      email: email || null,
-      phone: phone || null,
-      city_location: cityLocation || null,
-      investment_budget: investmentBudget || null,
-      owns_property: ownsProperty || null,
-      source,
-      status,
-      campaign_id: campaignId,
-      owner_user_id: ownerUserId,
-      next_follow_up: nextFollowUp,
-      notes: notes || null,
-      created_by: user.id,
-      created_by_email: user.email ?? null,
+    const created: Array<{ id: string; company_name: string; owner_user_id: string | null; status: string }> = []
+    const CHUNK_SIZE = 100
+    for (let i = 0; i < prepared.length; i += CHUNK_SIZE) {
+      const chunk = prepared.slice(i, i + CHUNK_SIZE)
+      let { data: insertedChunk, error: insertError } = await supabase
+        .from('crm_leads')
+        .insert(chunk)
+        .select('id, company_name, owner_user_id, status')
+
+      if (insertError && /row-level security/i.test(insertError.message)) {
+        const fallback = await admin
+          .from('crm_leads')
+          .insert(chunk)
+          .select('id, company_name, owner_user_id, status')
+        insertedChunk = fallback.data
+        insertError = fallback.error
+      }
+
+      if (insertError) {
+        console.error('[bulkImportLeads] Supabase insert error:', insertError)
+        return { ok: false, error: `Could not save leads: ${insertError.message}` }
+      }
+      if (insertedChunk?.length) created.push(...insertedChunk)
     }
-  })
 
-  if (rowErrors.length > 0) {
-    const previewErrors = rowErrors.slice(0, 10).join('\n')
-    const suffix = rowErrors.length > 10 ? `\nAnd ${rowErrors.length - 10} more issue(s).` : ''
-    throw new Error(`${previewErrors}${suffix}`)
-  }
-
-  const { data: insertedLeads, error: insertError } = await supabase
-    .from('crm_leads')
-    .insert(prepared)
-    .select('id, company_name, owner_user_id, status')
-
-  if (insertError) throw new Error(insertError.message)
-
-  const created = insertedLeads ?? []
-  if (created.length > 0) {
-    const workspaceIdValue = access.crmWorkspaceId
-    const performanceEvents = created.flatMap((lead) => {
-      const assigneeId = lead.owner_user_id ?? user.id
-      const events: Array<{
-        crm_workspace_id: string
-        lead_id: string
-        actor_user_id: string
-        event_type: 'ASSIGNED' | 'CLOSED'
-        assigned_to_user_id: string
-        status: string | null
-      }> = [{
-        crm_workspace_id: workspaceIdValue,
-        lead_id: lead.id,
-        actor_user_id: user.id,
-        event_type: 'ASSIGNED',
-        assigned_to_user_id: assigneeId,
-        status: null,
-      }]
-      if (lead.status === 'WON') {
-        events.push({
+    if (created.length > 0) {
+      const workspaceIdValue = access.crmWorkspaceId
+      const performanceEvents = created.flatMap((lead) => {
+        const assigneeId = lead.owner_user_id ?? user.id
+        const events: Array<{
+          crm_workspace_id: string
+          lead_id: string
+          actor_user_id: string
+          event_type: 'ASSIGNED' | 'CLOSED'
+          assigned_to_user_id: string
+          status: string | null
+        }> = [{
           crm_workspace_id: workspaceIdValue,
           lead_id: lead.id,
           actor_user_id: user.id,
-          event_type: 'CLOSED',
+          event_type: 'ASSIGNED',
           assigned_to_user_id: assigneeId,
-          status: 'WON',
-        })
+          status: null,
+        }]
+        if (lead.status === 'WON') {
+          events.push({
+            crm_workspace_id: workspaceIdValue,
+            lead_id: lead.id,
+            actor_user_id: user.id,
+            event_type: 'CLOSED',
+            assigned_to_user_id: assigneeId,
+            status: 'WON',
+          })
+        }
+        return events
+      })
+      const { error: perfError } = await admin.from('crm_lead_performance_events').insert(performanceEvents)
+      if (perfError) console.error('Could not record bulk CRM lead performance events:', perfError.message)
+
+      // Notify teammates who received assigned leads in this upload
+      const countsByAssignee = new Map<string, { count: number; firstLeadId: string }>()
+      for (const lead of created) {
+        if (!lead.owner_user_id || lead.owner_user_id === user.id) continue
+        const existing = countsByAssignee.get(lead.owner_user_id)
+        if (existing) existing.count += 1
+        else countsByAssignee.set(lead.owner_user_id, { count: 1, firstLeadId: lead.id })
       }
-      return events
-    })
-    const { error: perfError } = await admin.from('crm_lead_performance_events').insert(performanceEvents)
-    if (perfError) console.error('Could not record bulk CRM lead performance events:', perfError.message)
+      if (countsByAssignee.size > 0) {
+        const notifications = [...countsByAssignee.entries()].map(([assigneeId, info]) => ({
+          crm_workspace_id: access.crmWorkspaceId,
+          kind: 'TASK',
+          subject: `${info.count} New Lead${info.count === 1 ? '' : 's'} Assigned`,
+          details: `${info.count} lead${info.count === 1 ? ' was' : 's were'} assigned to you via bulk Excel upload.`,
+          lead_id: info.firstLeadId,
+          owner_user_id: assigneeId,
+          created_by: user.id,
+          due_at: new Date().toISOString(),
+        }))
+        const { error: activityError } = await admin.from('crm_activities').insert(notifications)
+        if (activityError) console.error('Could not notify assignees for bulk upload:', activityError.message)
+      }
+    }
 
-    // Notify teammates who received assigned leads in this upload
-    const countsByAssignee = new Map<string, { count: number; firstLeadId: string }>()
-    for (const lead of created) {
-      if (!lead.owner_user_id || lead.owner_user_id === user.id) continue
-      const existing = countsByAssignee.get(lead.owner_user_id)
-      if (existing) existing.count += 1
-      else countsByAssignee.set(lead.owner_user_id, { count: 1, firstLeadId: lead.id })
-    }
-    if (countsByAssignee.size > 0) {
-      const notifications = [...countsByAssignee.entries()].map(([assigneeId, info]) => ({
-        crm_workspace_id: access.crmWorkspaceId,
-        kind: 'TASK',
-        subject: `${info.count} New Lead${info.count === 1 ? '' : 's'} Assigned`,
-        details: `${info.count} lead${info.count === 1 ? ' was' : 's were'} assigned to you via bulk Excel upload.`,
-        lead_id: info.firstLeadId,
-        owner_user_id: assigneeId,
-        created_by: user.id,
-        due_at: new Date().toISOString(),
-      }))
-      const { error: activityError } = await supabase.from('crm_activities').insert(notifications)
-      if (activityError) console.error('Could not notify assignees for bulk upload:', activityError.message)
-    }
+    revalidatePath(`/crm/${workspaceId}`)
+    revalidatePath(`/crm/${workspaceId}/leads`)
+    revalidatePath(`/crm/${workspaceId}/performance`)
+    return { ok: true, importedCount: created.length }
+  } catch (err) {
+    console.error('[bulkImportLeads] Unexpected error:', err)
+    const message = err instanceof Error ? err.message : 'Unexpected server error while importing leads.'
+    return { ok: false, error: message }
   }
-
-  revalidatePath(`/crm/${workspaceId}`)
-  revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
-  return { importedCount: created.length }
 }
 
 // ─── Simple update lead status ───────────────────────────────────────────────

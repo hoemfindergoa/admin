@@ -152,6 +152,11 @@ export function LeadsPage({
         defaultOwnerUserId: bulkDefaultOwner || undefined,
         defaultCampaignId: bulkDefaultCampaign || undefined,
       })
+      if (!result.ok) {
+        setBulkError(result.error)
+        toast.error(result.error.split('\n')[0] || 'Could not upload leads.')
+        return
+      }
       const msg = `${result.importedCount} lead${result.importedCount === 1 ? '' : 's'} uploaded successfully.`
       toast.success(msg)
       setSuccess(msg)
@@ -161,7 +166,7 @@ export function LeadsPage({
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Bulk lead upload failed.'
       setBulkError(message)
-      toast.error('Please fix the issues in your Excel sheet and try again.')
+      toast.error(message)
     } finally {
       setBulkUploading(false)
     }
