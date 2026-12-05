@@ -20,11 +20,7 @@ export default async function CrmWorkspaceLayout({
   const access = await getCrmAccess(user.id, workspaceId)
   if (!access.canAccessCrm) redirect('/crm')
 
-  const [activityResult, notificationSnapshot] = await Promise.all([
-    supabase.from('crm_activities').select('*', { count: 'exact', head: true })
-      .eq('crm_workspace_id', access.crmWorkspaceId).eq('owner_user_id', user.id).is('completed_at', null),
-    getCrmNotificationSnapshotForUser(access.crmWorkspaceId, user.id).catch(() => null),
-  ])
+  const notificationSnapshot = await getCrmNotificationSnapshotForUser(access.crmWorkspaceId, user.id).catch(() => null)
 
   return (
     <CrmShell
@@ -34,7 +30,7 @@ export default async function CrmWorkspaceLayout({
       name={access.crmUser?.name ?? user.user_metadata?.full_name ?? user.email ?? 'CRM user'}
       email={user.email ?? undefined}
       avatarUrl={user.user_metadata?.avatar_url ?? user.user_metadata?.picture ?? null}
-      notificationCount={notificationSnapshot?.activityCount ?? activityResult.count ?? 0}
+      notificationCount={notificationSnapshot?.activityCount ?? 0}
       unreadMessageCount={notificationSnapshot?.unreadMessages ?? 0}
       initialLatestMessageId={notificationSnapshot?.latestMessageId ?? null}
       initialLatestAssignmentId={notificationSnapshot?.latestAssignmentId ?? null}

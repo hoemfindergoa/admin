@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { addCampaign, updateCampaignStatus, deleteCampaign } from './actions'
 import { Megaphone, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,7 +29,6 @@ export function CampaignsPage({
   campaigns: any[]
   members: any[]
 }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -56,7 +54,6 @@ export function CampaignsPage({
         setSuccess('Campaign created!')
         setShowForm(false)
         ;(e.target as HTMLFormElement).reset()
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to create campaign.')
         setError(err.message ?? 'Failed to create campaign.')
@@ -74,7 +71,6 @@ export function CampaignsPage({
           return
         }
         toast.success('Campaign status updated.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to update campaign.')
         setError(err.message ?? 'Failed to update.')
@@ -93,7 +89,6 @@ export function CampaignsPage({
           return
         }
         toast.success('Campaign deleted successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to delete campaign.')
         setError(err.message ?? 'Failed to delete.')

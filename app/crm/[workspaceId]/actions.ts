@@ -73,18 +73,36 @@ async function createLeadFollowUps(admin: ReturnType<typeof createAdminClient>, 
   if (error) throw new Error(`Lead saved, but its automatic follow-up could not be created: ${error.message}`)
 }
 
-export async function getCrmData(workspaceId: string) {
+type CrmDataScope = 'overview' | 'leads' | 'accounts' | 'contacts' | 'deals' | 'activities' | 'campaigns' | 'automation' | 'reports' | 'search' | 'access'
+
+const dataScopes: Record<CrmDataScope, string[]> = {
+  overview: ['leads', 'activities', 'contacts', 'accounts', 'campaigns', 'members', 'notes'],
+  leads: ['leads', 'campaigns', 'notes', 'members'],
+  accounts: ['accounts'],
+  contacts: ['contacts', 'accounts'],
+  deals: ['deals', 'accounts', 'contacts', 'leads'],
+  activities: ['activities'],
+  campaigns: ['campaigns', 'members'],
+  automation: ['rules'],
+  reports: ['leads', 'deals', 'activities', 'members'],
+  search: ['leads', 'accounts', 'contacts', 'deals', 'activities'],
+  access: [],
+}
+
+export async function getCrmData(workspaceId: string, scope: CrmDataScope = 'overview') {
   const { user, access, admin } = await requireCrmAccess(workspaceId)
+  const requested = new Set(dataScopes[scope] ?? dataScopes.overview)
+  const empty = { data: [] as any[], error: null }
   const [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules] = await Promise.all([
-    admin.from('crm_leads').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }),
-    admin.from('crm_accounts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }),
-    admin.from('crm_contacts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }),
-    admin.from('crm_deals').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }),
-    admin.from('crm_activities').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('due_at', { ascending: true }),
-    admin.from('crm_campaigns').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }),
-    admin.from('crm_notes').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }),
-    admin.from('crm_users').select('id, user_id, name, email, role, status').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: true }),
-    admin.from('crm_automation_rules').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }),
+    requested.has('leads') ? admin.from('crm_leads').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('accounts') ? admin.from('crm_accounts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('contacts') ? admin.from('crm_contacts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('deals') ? admin.from('crm_deals').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('activities') ? admin.from('crm_activities').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('due_at', { ascending: true }) : Promise.resolve(empty),
+    requested.has('campaigns') ? admin.from('crm_campaigns').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('notes') ? admin.from('crm_notes').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
+    requested.has('members') ? admin.from('crm_users').select('id, user_id, name, email, role, status').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: true }) : Promise.resolve(empty),
+    requested.has('rules') ? admin.from('crm_automation_rules').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
   ])
   for (const result of [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules]) if (result.error) throw new Error(result.error.message)
   // Members only receive records explicitly assigned to them. Unassigned leads

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3, Bell, Briefcase, Building2, CalendarCheck, Contact,
   LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Plus, Settings2, Users, Home,
@@ -62,10 +62,10 @@ export function CrmShell({
   const audioContext = useRef<AudioContext | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const expanded = hovered
-  const supabase = createBrowserClient(
+  const supabase = useMemo(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  ), [])
   const base = `/crm/${workspaceId}`
   const drawerId = `crm-navigation-${workspaceId}`
   const roleLabel = isSuperAdmin ? 'Super Admin' : ['SALES_MANAGER', 'CRM_ADMIN'].includes(role) ? 'Sales Manager' : 'Sales Rep'
@@ -146,10 +146,10 @@ export function CrmShell({
         }
       } catch { /* A schema upgrade may be pending; keep the shell usable. */ }
     }
-    void refreshNotifications()
+    if (!initialNotificationSnapshotReady) void refreshNotifications()
     const interval = window.setInterval(() => void refreshNotifications(), 15000)
     return () => { active = false; window.clearInterval(interval) }
-  }, [workspaceId])
+  }, [workspaceId, initialNotificationSnapshotReady])
 
   async function signOut() {
     await supabase.auth.signOut()

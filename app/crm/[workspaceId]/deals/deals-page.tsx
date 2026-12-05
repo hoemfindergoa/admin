@@ -1,6 +1,5 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { addDeal, updateDealStage, deleteDeal } from './actions'
 import { Briefcase, Plus, Trash2, Calendar } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,7 +16,6 @@ const STAGES = [
 const money = (v: any) => v ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(v)) : '—'
 
 export function DealsPage({ workspaceId, deals, accounts, contacts, leads }: { workspaceId: string, deals: any[], accounts: any[], contacts: any[], leads: any[] }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -38,7 +36,6 @@ export function DealsPage({ workspaceId, deals, accounts, contacts, leads }: { w
         setSuccess('Deal created!')
         setShowForm(false)
         ;(e.target as HTMLFormElement).reset()
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to create deal.')
         setError(err.message ?? 'Failed to create deal.')
@@ -51,7 +48,6 @@ export function DealsPage({ workspaceId, deals, accounts, contacts, leads }: { w
       try {
         await updateDealStage(workspaceId, id, stage)
         toast.success('Deal stage updated.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to update deal.')
         setError(err.message ?? 'Failed to update.')
@@ -65,7 +61,6 @@ export function DealsPage({ workspaceId, deals, accounts, contacts, leads }: { w
       try {
         await deleteDeal(workspaceId, id)
         toast.success('Deal deleted successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to delete deal.')
         setError(err.message ?? 'Failed to delete.')

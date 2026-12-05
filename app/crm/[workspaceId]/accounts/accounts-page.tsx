@@ -1,12 +1,10 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { addAccount, deleteAccount } from './actions'
 import { Building2, Plus, Trash2, Globe, Phone, Mail, MapPin } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function AccountsPage({ workspaceId, accounts }: { workspaceId: string, accounts: any[] }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -27,7 +25,6 @@ export function AccountsPage({ workspaceId, accounts }: { workspaceId: string, a
         setSuccess('Account created!')
         setShowForm(false)
         ;(e.target as HTMLFormElement).reset()
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to create account.')
         setError(err.message ?? 'Failed to create account.')
@@ -41,7 +38,6 @@ export function AccountsPage({ workspaceId, accounts }: { workspaceId: string, a
       try {
         await deleteAccount(workspaceId, id)
         toast.success('Account deleted successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to delete account.')
         setError(err.message ?? 'Failed to delete.')

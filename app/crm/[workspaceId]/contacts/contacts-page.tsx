@@ -1,12 +1,10 @@
 'use client'
 import { useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 import { addContact, deleteContact } from './actions'
 import { Users, Plus, Trash2, Phone, Mail, Building } from 'lucide-react'
 import { toast } from 'sonner'
 
 export function ContactsPage({ workspaceId, contacts, accounts }: { workspaceId: string, contacts: any[], accounts: any[] }) {
-  const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -27,7 +25,6 @@ export function ContactsPage({ workspaceId, contacts, accounts }: { workspaceId:
         setSuccess('Contact created!')
         setShowForm(false)
         ;(e.target as HTMLFormElement).reset()
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to create contact.')
         setError(err.message ?? 'Failed to create contact.')
@@ -41,7 +38,6 @@ export function ContactsPage({ workspaceId, contacts, accounts }: { workspaceId:
       try {
         await deleteContact(workspaceId, id)
         toast.success('Contact deleted successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to delete contact.')
         setError(err.message ?? 'Failed to delete.')

@@ -1,7 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
+import { useDeferredValue, useMemo, useRef, useState, useTransition } from 'react'
 import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, createLeadReminder } from './actions'
 import {
   CRM_LEAD_TEMPLATE_COLUMNS,
@@ -89,15 +88,17 @@ export function LeadsPage({
   members?: any[]
   access: any
 }) {
-  const router = useRouter()
   const canAssignLeads = access.isSuperAdmin || ['SALES_MANAGER', 'CRM_ADMIN'].includes(access.role)
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [filterStatus, setFilterStatus] = useState('ALL')
   const [showDeleted, setShowDeleted] = useState(false)
+  const [page, setPage] = useState(1)
+  const pageSize = 50
 
   // Remarks Modal State
   const [activeRemarkLead, setActiveRemarkLead] = useState<any | null>(null)
@@ -162,7 +163,6 @@ export function LeadsPage({
       setSuccess(msg)
       setBulkOpen(false)
       resetBulkState()
-      router.refresh()
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Bulk lead upload failed.'
       setBulkError(message)
@@ -194,7 +194,6 @@ export function LeadsPage({
         setSuccess('Lead added successfully!')
         setShowForm(false)
         ;(e.target as HTMLFormElement).reset()
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to add lead.')
         setError(err.message ?? 'Failed to add lead.')
@@ -207,7 +206,6 @@ export function LeadsPage({
       try {
         await updateLeadStatus(workspaceId, leadId, status)
         toast.success('Lead status updated.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to update lead status.')
         setError(err.message ?? 'Failed to update status.')
@@ -220,7 +218,6 @@ export function LeadsPage({
       try {
         await assignLead(workspaceId, leadId, ownerUserId)
         toast.success('Lead assigned successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to assign lead.')
         setError(err.message ?? 'Failed to assign lead.')
@@ -234,7 +231,6 @@ export function LeadsPage({
       try {
         await deleteLead(workspaceId, leadId)
         toast.success('Lead archived successfully.')
-        router.refresh()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to archive lead.')
         setError(err.message ?? 'Failed to delete lead.')
@@ -260,7 +256,6 @@ export function LeadsPage({
       setCustomRemark('')
       setActiveRemarkLead(null)
       setNewStatus('')
-      router.refresh()
     } catch (err: any) {
       toast.error(err.message ?? 'Failed to save lead update.')
       setError(err.message ?? 'Failed to save remark.')
@@ -290,7 +285,6 @@ export function LeadsPage({
       toast.success('Reminder added to the assignee’s dashboard.')
       setActiveRemarkLead(null)
       form.reset()
-      router.refresh()
     } catch (err: any) {
       toast.error(err.message ?? 'Could not create this reminder.')
       setReminderError(err.message ?? 'Could not create this reminder.')
@@ -325,21 +319,43 @@ export function LeadsPage({
     setReminderError('')
   }
 
-  const filtered = leads.filter(lead => {
-    if (showDeleted) return lead.status === 'DELETED'
-    if (lead.status === 'DELETED') return false // Hide deleted leads in normal view
-    const matchSearch = !search ||
-      lead.company_name?.toLowerCase().includes(search.toLowerCase()) ||
-      lead.contact_name?.toLowerCase().includes(search.toLowerCase()) ||
-      lead.email?.toLowerCase().includes(search.toLowerCase()) ||
-      lead.phone?.toLowerCase().includes(search.toLowerCase()) ||
-      lead.notes?.toLowerCase().includes(search.toLowerCase())
-    const matchStatus = filterStatus === 'ALL' || lead.status === filterStatus
-    return matchSearch && matchStatus
-  })
-  const openLeads = leads.filter((lead) => !['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)).length
-  const newLeads = leads.filter((lead) => lead.status === 'NEW').length
-  const dueLeads = leads.filter((lead) => lead.next_follow_up && new Date(`${lead.next_follow_up}T00:00:00`).getTime() <= new Date().setHours(0, 0, 0, 0) && !['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)).length
+  const leadSummary = useMemo(() => {
+    const counts: Record<string, number> = { ALL: 0 }
+    let open = 0
+    let due = 0
+    let fresh = 0
+    const today = new Date().setHours(0, 0, 0, 0)
+    for (const lead of leads) {
+      counts[lead.status] = (counts[lead.status] ?? 0) + 1
+      if (lead.status !== 'DELETED') counts.ALL += 1
+      if (!['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)) {
+        open += 1
+        if (lead.next_follow_up && new Date(`${lead.next_follow_up}T00:00:00`).getTime() <= today) due += 1
+      }
+      if (lead.status === 'NEW') fresh += 1
+    }
+    return { counts, open, due, fresh }
+  }, [leads])
+  const filtered = useMemo(() => {
+    const normalizedSearch = deferredSearch.trim().toLowerCase()
+    return leads.filter(lead => {
+      if (showDeleted) return lead.status === 'DELETED'
+      if (lead.status === 'DELETED') return false
+      const matchSearch = !normalizedSearch ||
+        lead.company_name?.toLowerCase().includes(normalizedSearch) ||
+        lead.contact_name?.toLowerCase().includes(normalizedSearch) ||
+        lead.email?.toLowerCase().includes(normalizedSearch) ||
+        lead.phone?.toLowerCase().includes(normalizedSearch) ||
+        lead.notes?.toLowerCase().includes(normalizedSearch)
+      return matchSearch && (filterStatus === 'ALL' || lead.status === filterStatus)
+    })
+  }, [leads, deferredSearch, filterStatus, showDeleted])
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pageCount)
+  const visibleLeads = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const openLeads = leadSummary.open
+  const newLeads = leadSummary.fresh
+  const dueLeads = leadSummary.due
 
   return (
     <div className="space-y-5 pb-10">
@@ -355,7 +371,7 @@ export function LeadsPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setShowDeleted(!showDeleted)}
+            onClick={() => { setShowDeleted(!showDeleted); setPage(1) }}
             className={`btn btn-outline min-h-11 gap-2 ${showDeleted ? 'border-error/30 bg-error/5 text-error hover:bg-error/10' : 'border-base-300 bg-base-100 text-base-content/75'}`}
           >
             <History className="h-4 w-4" />
@@ -397,7 +413,7 @@ export function LeadsPage({
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: 'Visible leads', value: leads.filter((lead) => lead.status !== 'DELETED').length, caption: 'Available in your workspace', icon: UsersRound, tone: 'text-indigo-700 bg-indigo-50' },
+          { label: 'Visible leads', value: leadSummary.counts.ALL, caption: 'Available in your workspace', icon: UsersRound, tone: 'text-indigo-700 bg-indigo-50' },
           { label: 'Open pipeline', value: openLeads, caption: 'Still being worked', icon: TrendingUp, tone: 'text-sky-700 bg-sky-50' },
           { label: 'New leads', value: newLeads, caption: 'Waiting for first contact', icon: Target, tone: 'text-amber-700 bg-amber-50' },
           { label: 'Follow-ups due', value: dueLeads, caption: 'Due today or overdue', icon: CalendarClock, tone: 'text-rose-700 bg-rose-50' },
@@ -595,7 +611,7 @@ export function LeadsPage({
               aria-label="Search leads"
               placeholder="Search company, contact, email or phone"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1) }}
               className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -607,14 +623,14 @@ export function LeadsPage({
         {!showDeleted && (
           <div role="group" aria-label="Filter leads by status" className="flex gap-1 overflow-x-auto px-3 py-2 sm:px-4">
             {['ALL', ...STATUSES].map((status) => {
-              const count = status === 'ALL' ? leads.filter((lead) => lead.status !== 'DELETED').length : leads.filter((lead) => lead.status === status).length
+              const count = leadSummary.counts[status] ?? 0
               const selected = filterStatus === status
               return (
                 <button
                   key={status}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => setFilterStatus(status)}
+                  onClick={() => { setFilterStatus(status); setPage(1) }}
                   className={`btn btn-sm min-h-9 shrink-0 gap-2 border-0 capitalize ${selected ? 'btn-primary' : 'btn-ghost text-base-content/65'}`}
                 >
                   {status === 'ALL' ? 'All leads' : status.toLowerCase().replace('_', ' ')}
@@ -668,7 +684,7 @@ export function LeadsPage({
             </div>
 
             {/* Rows */}
-            {filtered.map(lead => {
+            {visibleLeads.map(lead => {
               const { latest, all } = getLeadRemarks(lead)
               const timeAgo = formatTimeAgo(latest?.created_at || lead.updated_at)
 
@@ -842,6 +858,14 @@ export function LeadsPage({
                 </div>
               )
             })}
+            {filtered.length > pageSize && <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <p className="text-xs text-slate-500">Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} leads</p>
+              <div className="join">
+                <button type="button" className="btn btn-sm join-item" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={currentPage <= 1}>Previous</button>
+                <span className="btn btn-sm join-item pointer-events-none">{currentPage} / {pageCount}</span>
+                <button type="button" className="btn btn-sm join-item" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={currentPage >= pageCount}>Next</button>
+              </div>
+            </div>}
           </div>
         )}
       </div>
