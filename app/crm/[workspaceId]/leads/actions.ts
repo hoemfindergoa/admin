@@ -1,12 +1,18 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath as nextRevalidatePath } from 'next/cache'
+import { invalidateCrmWorkspaceData } from '@/utils/crm-cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getCrmAccess } from '@/utils/crm-access'
 import { redirect } from 'next/navigation'
 import { recordCrmLeadPerformanceEvent } from '@/utils/crm-performance'
+
+function revalidatePath(path: string) {
+  invalidateCrmWorkspaceData()
+  nextRevalidatePath(path)
+}
 import type { BulkLeadRow } from '@/utils/crm-leads-excel'
 
 function isManager(access: any) {
@@ -89,9 +95,11 @@ export async function addLead(workspaceId: string, formData: FormData) {
   revalidatePath(`/crm/${workspaceId}/performance`)
 }
 
-const VALID_BULK_LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
+const VALID_BULK_LEAD_STATUSES = ['NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
 const STATUS_ALIASES: Record<string, string> = {
   'NEW LEAD': 'NEW',
+  'NOT RESPONDING': 'RNR',
+  'RING NO RESPONSE': 'RNR',
   OPEN: 'NEW',
   'IN PROGRESS': 'CONTACTED',
   'CLOSED WON': 'WON',
@@ -418,6 +426,82 @@ export async function assignLead(workspaceId: string, leadId: string, ownerUserI
 
   revalidatePath(`/crm/${workspaceId}/leads`)
   revalidatePath(`/crm/${workspaceId}/performance`)
+}
+
+export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ownerUserId: string) {
+  const uniqueLeadIds = [...new Set((leadIds ?? []).filter((id) => typeof id === 'string' && id.trim()))]
+  if (!uniqueLeadIds.length) throw new Error('Select at least one lead.')
+  if (uniqueLeadIds.length > 500) throw new Error('Assign up to 500 leads at a time.')
+  const targetUserId = String(ownerUserId ?? '').trim()
+  if (!targetUserId) throw new Error('Choose an active teammate.')
+
+  const supabase = createClient(await cookies())
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const access = await getCrmAccess(user.id, workspaceId)
+  if (!access.canAccessCrm || !isManager(access)) throw new Error('Only admins and sales managers can assign leads.')
+  const admin = createAdminClient()
+
+  if (targetUserId !== user.id) {
+    const { data: assignee, error: assigneeError } = await admin
+      .from('crm_users')
+      .select('id')
+      .eq('crm_workspace_id', access.crmWorkspaceId)
+      .eq('user_id', targetUserId)
+      .eq('status', 'ACTIVE')
+      .maybeSingle()
+    if (assigneeError) throw new Error(assigneeError.message)
+    if (!assignee) throw new Error('Choose an active teammate in this workspace.')
+  }
+
+  const { data: requestedLeads, error: leadsError } = await admin
+    .from('crm_leads')
+    .select('id, company_name, owner_user_id')
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', uniqueLeadIds)
+  if (leadsError) throw new Error(leadsError.message)
+  if ((requestedLeads ?? []).length !== uniqueLeadIds.length) throw new Error('Some selected leads are no longer available. Refresh and try again.')
+
+  const changedLeads = (requestedLeads ?? []).filter((lead: any) => lead.owner_user_id !== targetUserId)
+  if (!changedLeads.length) return { updatedCount: 0 }
+  const changedIds = changedLeads.map((lead: any) => lead.id)
+  const { data: updatedRows, error: updateError } = await supabase
+    .from('crm_leads')
+    .update({ owner_user_id: targetUserId, updated_by: user.id, updated_by_email: user.email ?? null })
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', changedIds)
+    .select('id')
+  if (updateError) throw new Error(updateError.message)
+  if ((updatedRows ?? []).length !== changedIds.length) throw new Error('Some leads could not be reassigned. Refresh the list and try again.')
+
+  const { error: eventError } = await admin.from('crm_lead_performance_events').insert(
+    changedLeads.map((lead: any) => ({
+      crm_workspace_id: access.crmWorkspaceId,
+      lead_id: lead.id,
+      actor_user_id: user.id,
+      event_type: 'ASSIGNED',
+      assigned_to_user_id: targetUserId,
+    })),
+  )
+  if (eventError) console.error('Could not record bulk lead assignment events:', eventError.message)
+
+  if (targetUserId !== user.id) {
+    await supabase.from('crm_activities').insert({
+      crm_workspace_id: access.crmWorkspaceId,
+      kind: 'TASK',
+      subject: `${changedLeads.length} leads assigned to you`,
+      details: `${changedLeads.length} lead${changedLeads.length === 1 ? ' was' : 's were'} assigned to you by ${user.user_metadata?.full_name ?? user.email ?? 'a manager'}.`,
+      lead_id: changedLeads[0].id,
+      owner_user_id: targetUserId,
+      created_by: user.id,
+      due_at: new Date().toISOString(),
+    })
+  }
+
+  revalidatePath(`/crm/${workspaceId}`)
+  revalidatePath(`/crm/${workspaceId}/leads`)
+  revalidatePath(`/crm/${workspaceId}/performance`)
+  return { updatedCount: changedLeads.length }
 }
 
 // ─── Soft delete lead ───────────────────────────────────────────────────────

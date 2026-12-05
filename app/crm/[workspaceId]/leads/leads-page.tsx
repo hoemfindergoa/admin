@@ -1,7 +1,7 @@
 'use client'
 
 import { useDeferredValue, useMemo, useRef, useState, useTransition } from 'react'
-import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, createLeadReminder } from './actions'
+import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, bulkAssignLeads, createLeadReminder } from './actions'
 import {
   CRM_LEAD_TEMPLATE_COLUMNS,
   downloadEmptyLeadsExcelTemplate,
@@ -25,11 +25,16 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { toast } from 'sonner'
 
 const SOURCES = ['Website', 'Instagram', 'Facebook', 'LinkedIn', 'Twitter', 'Email', 'Phone', 'Referral', 'Walk-in', 'Other']
-const STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
+const STATUSES = ['NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
+
+function statusLabel(status: string) {
+  return status === 'RNR' ? 'RNR · Not responding' : status.toLowerCase().replace('_', ' ')
+}
 
 const statusColors: Record<string, string> = {
   NEW: 'badge-info',
   CONTACTED: 'badge-warning',
+  RNR: 'badge-error',
   QUALIFIED: 'badge-success',
   PROPOSAL: 'badge-secondary',
   NEGOTIATION: 'badge-warning',
@@ -99,6 +104,8 @@ export function LeadsPage({
   const [showDeleted, setShowDeleted] = useState(false)
   const [page, setPage] = useState(1)
   const pageSize = 50
+  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
+  const [bulkAssignOwnerId, setBulkAssignOwnerId] = useState('')
 
   // Remarks Modal State
   const [activeRemarkLead, setActiveRemarkLead] = useState<any | null>(null)
@@ -170,6 +177,33 @@ export function LeadsPage({
     } finally {
       setBulkUploading(false)
     }
+  }
+
+  function toggleLeadSelection(leadId: string) {
+    setSelectedLeadIds((current) => current.includes(leadId) ? current.filter((id) => id !== leadId) : [...current, leadId])
+  }
+
+  function toggleCurrentPageSelection() {
+    const currentIds = visibleLeads.map((lead) => lead.id)
+    const allSelected = currentIds.length > 0 && currentIds.every((id) => selectedLeadIds.includes(id))
+    setSelectedLeadIds((current) => allSelected
+      ? current.filter((id) => !currentIds.includes(id))
+      : [...new Set([...current, ...currentIds])])
+  }
+
+  function handleBulkAssign() {
+    if (!selectedLeadIds.length || !bulkAssignOwnerId) return
+    startTransition(async () => {
+      try {
+        const result = await bulkAssignLeads(workspaceId, selectedLeadIds, bulkAssignOwnerId)
+        if (result.updatedCount) toast.success(`${result.updatedCount} lead${result.updatedCount === 1 ? '' : 's'} assigned successfully.`)
+        else toast.info('Those leads are already assigned to this teammate.')
+        setSelectedLeadIds([])
+        setBulkAssignOwnerId('')
+      } catch (cause) {
+        toast.error(cause instanceof Error ? cause.message : 'Could not assign the selected leads.')
+      }
+    })
   }
 
   const bulkInvalidRowsCount = bulkRows.filter((row) => !row.company_name.trim() || !row.contact_name.trim()).length
@@ -327,7 +361,10 @@ export function LeadsPage({
     const today = new Date().setHours(0, 0, 0, 0)
     for (const lead of leads) {
       counts[lead.status] = (counts[lead.status] ?? 0) + 1
-      if (lead.status !== 'DELETED') counts.ALL += 1
+      if (lead.status !== 'DELETED') {
+        counts.ALL += 1
+        if (!lead.owner_user_id) counts.UNASSIGNED = (counts.UNASSIGNED ?? 0) + 1
+      }
       if (!['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)) {
         open += 1
         if (lead.next_follow_up && new Date(`${lead.next_follow_up}T00:00:00`).getTime() <= today) due += 1
@@ -347,7 +384,9 @@ export function LeadsPage({
         lead.email?.toLowerCase().includes(normalizedSearch) ||
         lead.phone?.toLowerCase().includes(normalizedSearch) ||
         lead.notes?.toLowerCase().includes(normalizedSearch)
-      return matchSearch && (filterStatus === 'ALL' || lead.status === filterStatus)
+      const matchStatus = filterStatus === 'ALL'
+        || (filterStatus === 'UNASSIGNED' ? !lead.owner_user_id : lead.status === filterStatus)
+      return matchSearch && matchStatus
     })
   }, [leads, deferredSearch, filterStatus, showDeleted])
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
@@ -371,7 +410,7 @@ export function LeadsPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => { setShowDeleted(!showDeleted); setPage(1) }}
+            onClick={() => { setShowDeleted(!showDeleted); setPage(1); setSelectedLeadIds([]) }}
             className={`btn btn-outline min-h-11 gap-2 ${showDeleted ? 'border-error/30 bg-error/5 text-error hover:bg-error/10' : 'border-base-300 bg-base-100 text-base-content/75'}`}
           >
             <History className="h-4 w-4" />
@@ -611,7 +650,7 @@ export function LeadsPage({
               aria-label="Search leads"
               placeholder="Search company, contact, email or phone"
               value={search}
-              onChange={e => { setSearch(e.target.value); setPage(1) }}
+              onChange={e => { setSearch(e.target.value); setPage(1); setSelectedLeadIds([]) }}
               className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </div>
@@ -622,7 +661,7 @@ export function LeadsPage({
         </div>
         {!showDeleted && (
           <div role="group" aria-label="Filter leads by status" className="flex gap-1 overflow-x-auto px-3 py-2 sm:px-4">
-            {['ALL', ...STATUSES].map((status) => {
+            {['ALL', ...STATUSES, ...(canAssignLeads ? ['UNASSIGNED'] : [])].map((status) => {
               const count = leadSummary.counts[status] ?? 0
               const selected = filterStatus === status
               return (
@@ -630,10 +669,10 @@ export function LeadsPage({
                   key={status}
                   type="button"
                   aria-pressed={selected}
-                  onClick={() => { setFilterStatus(status); setPage(1) }}
+                  onClick={() => { setFilterStatus(status); setPage(1); setSelectedLeadIds([]) }}
                   className={`btn btn-sm min-h-9 shrink-0 gap-2 border-0 capitalize ${selected ? 'btn-primary' : 'btn-ghost text-base-content/65'}`}
                 >
-                  {status === 'ALL' ? 'All leads' : status.toLowerCase().replace('_', ' ')}
+                  {status === 'ALL' ? 'All leads' : status === 'UNASSIGNED' ? 'Unassigned' : statusLabel(status)}
                   <span className={`badge badge-sm ${selected ? 'badge-primary badge-soft' : 'badge-ghost'}`}>{count}</span>
                 </button>
               )
@@ -641,6 +680,41 @@ export function LeadsPage({
           </div>
         )}
       </section>
+
+      {canAssignLeads && !showDeleted && filtered.length > 0 && <section className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm checkbox-primary"
+              checked={visibleLeads.length > 0 && visibleLeads.every((lead) => selectedLeadIds.includes(lead.id))}
+              onChange={toggleCurrentPageSelection}
+              aria-label="Select all leads on this page"
+            />
+            Select this page ({visibleLeads.length})
+          </label>
+          <span className="badge badge-primary badge-soft">{selectedLeadIds.length} selected</span>
+        </div>
+        {selectedLeadIds.length > 0 && <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <label className="sr-only" htmlFor="bulk-lead-assignee">Assign selected leads to</label>
+          <select
+            id="bulk-lead-assignee"
+            className="select select-bordered select-sm w-full bg-white sm:w-56"
+            value={bulkAssignOwnerId}
+            onChange={(event) => setBulkAssignOwnerId(event.target.value)}
+          >
+            <option value="">Choose assignee</option>
+            {!members?.some((member) => member.user_id === access.userId && member.status === 'ACTIVE') && <option value={access.userId}>Assign to me</option>}
+            {members?.filter((member) => member.status === 'ACTIVE' && member.user_id).map((member) => <option key={member.user_id} value={member.user_id}>{member.name || member.email}</option>)}
+          </select>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleBulkAssign} disabled={pending || !bulkAssignOwnerId || selectedLeadIds.length > 500}>
+            {pending ? <span className="loading loading-spinner loading-xs" /> : <UsersRound className="h-4 w-4" />}
+            Assign {selectedLeadIds.length}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelectedLeadIds([]); setBulkAssignOwnerId('') }} disabled={pending}>Clear</button>
+          {selectedLeadIds.length > 500 && <p className="text-xs font-medium text-error sm:max-w-32">Assign up to 500 leads at a time.</p>}
+        </div>}
+      </section>}
 
       {/* Leads Table */}
       <div className="card card-border overflow-hidden rounded-xl bg-base-100">
@@ -700,14 +774,24 @@ export function LeadsPage({
                 >
                   {/* Company + Contact */}
                   <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                    {canAssignLeads && <input
+                      type="checkbox"
+                      className="checkbox checkbox-sm checkbox-primary shrink-0"
+                      checked={selectedLeadIds.includes(lead.id)}
+                      onClick={(event) => event.stopPropagation()}
+                      onChange={() => toggleLeadSelection(lead.id)}
+                      aria-label={`Select ${lead.company_name}`}
+                    />}
                     <button
                       type="button"
                       onClick={() => openLead(lead)}
-                      className="group/title flex min-h-8 max-w-full items-center gap-1.5 rounded text-left focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                      className="group/title flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded text-left focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
                     >
                       <span className="truncate text-sm font-semibold tracking-tight text-slate-900 group-hover/title:text-indigo-700">{lead.company_name}</span>
                       <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
                     </button>
+                    </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                       <User className="h-3 w-3 shrink-0 text-slate-400" />
                       <p className="truncate text-xs text-slate-600">{lead.contact_name}</p>
@@ -829,13 +913,13 @@ export function LeadsPage({
                           disabled={pending}
                           className={`badge badge-soft min-h-8 cursor-pointer gap-1.5 border-0 px-2.5 text-[10px] font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${statusColors[lead.status] ?? 'badge-neutral'}`}
                         >
-                          {lead.status.toLowerCase().replace('_', ' ')}
+                          {statusLabel(lead.status)}
                           <ChevronDown className="h-3 w-3 opacity-70" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="p-1 shadow-md border-slate-200 min-w-[120px] rounded-md">
                           {STATUSES.map(s => (
                             <DropdownMenuItem key={s} onClick={() => handleStatusChange(lead.id, s)} className="text-sm font-medium cursor-pointer py-2 rounded-sm">
-                              {s.toLowerCase().replace('_', ' ')}
+                              {statusLabel(s)}
                             </DropdownMenuItem>
                           ))}
                         </DropdownMenuContent>
@@ -945,7 +1029,7 @@ export function LeadsPage({
                   onChange={e => setNewStatus(e.target.value)}
                   className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold capitalize text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 >
-                  {STATUSES.map(s => <option key={s} value={s}>{s.toLowerCase().replace('_', ' ')}</option>)}
+                  {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
                 </select>
               </div>
 

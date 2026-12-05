@@ -9,7 +9,7 @@ export function CrmReports({ data }: { data: any }) {
   const closed = data.deals.filter((deal: any) => ['CLOSED_WON', 'CLOSED_LOST'].includes(deal.stage))
   const winRate = closed.length ? Math.round(won.length / closed.length * 100) : 0
   const totalCampaignLeads = data.leads.filter((lead: any) => lead.campaign_id).length
-  const stageRows = [['NEW', 'New'], ['CONTACTED', 'Contacted'], ['QUALIFIED', 'Qualified'], ['PROPOSAL', 'Proposal'], ['WON', 'Won'], ['LOST', 'Lost']].map(([key, label]) => ({ label, count: data.leads.filter((lead: any) => lead.status === key).length }))
+  const stageRows = [['NEW', 'New'], ['CONTACTED', 'Contacted'], ['RNR', 'RNR · Not responding'], ['QUALIFIED', 'Qualified'], ['PROPOSAL', 'Proposal'], ['WON', 'Won'], ['LOST', 'Lost']].map(([key, label]) => ({ label, count: data.leads.filter((lead: any) => lead.status === key).length }))
   const sourceRows = Object.entries(data.leads.reduce((acc: Record<string, number>, lead: any) => { const source = lead.source || 'Unspecified'; acc[source] = (acc[source] || 0) + 1; return acc }, {})).map(([source, count]) => ({ source, count: Number(count) })).sort((a, b) => b.count - a.count)
   const maxLeadCount = Math.max(...stageRows.map((item) => item.count), 1)
   const maxSourceCount = Math.max(...sourceRows.map((item) => item.count), 1)

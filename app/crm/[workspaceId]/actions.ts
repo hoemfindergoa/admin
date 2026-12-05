@@ -1,12 +1,18 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath as nextRevalidatePath, unstable_cache } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getCrmAccess } from '@/utils/crm-access'
 import { any } from 'zod'
 import { recordCrmLeadPerformanceEvent } from '@/utils/crm-performance'
+import { invalidateCrmWorkspaceData } from '@/utils/crm-cache'
+
+function revalidatePath(path: string) {
+  invalidateCrmWorkspaceData()
+  nextRevalidatePath(path)
+}
 
 const validModules = ['leads', 'accounts', 'contacts', 'deals', 'activities', 'campaigns', 'automation_rules'] as const
 type Module = typeof validModules[number]
@@ -89,38 +95,60 @@ const dataScopes: Record<CrmDataScope, string[]> = {
   access: [],
 }
 
+const getCachedCrmWorkspaceData = unstable_cache(
+  async (crmWorkspaceId: string, scope: CrmDataScope) => {
+    const requested = new Set(dataScopes[scope] ?? dataScopes.overview)
+    const empty = { data: [] as any[], error: null }
+    const admin = createAdminClient()
+    const [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules] = await Promise.all([
+      requested.has('leads') ? admin.from('crm_leads').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('accounts') ? admin.from('crm_accounts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('contacts') ? admin.from('crm_contacts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('deals') ? admin.from('crm_deals').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('activities') ? admin.from('crm_activities').select('*').eq('crm_workspace_id', crmWorkspaceId).order('due_at', { ascending: true }) : Promise.resolve(empty),
+      requested.has('campaigns') ? admin.from('crm_campaigns').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('notes') ? admin.from('crm_notes').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
+      requested.has('members') ? admin.from('crm_users').select('id, user_id, name, email, role, status').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: true }) : Promise.resolve(empty),
+      requested.has('rules') ? admin.from('crm_automation_rules').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
+    ])
+    for (const result of [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules]) {
+      if (result.error) throw new Error(result.error.message)
+    }
+    return {
+      leads: leads.data ?? [],
+      accounts: accounts.data ?? [],
+      contacts: contacts.data ?? [],
+      deals: deals.data ?? [],
+      activities: activities.data ?? [],
+      campaigns: campaigns.data ?? [],
+      notes: notes.data ?? [],
+      members: members.data ?? [],
+      rules: rules.data ?? [],
+    }
+  },
+  ['crm-workspace-data-v1'],
+  { revalidate: 30, tags: ['crm-workspace-data'] },
+)
+
 export async function getCrmData(workspaceId: string, scope: CrmDataScope = 'overview') {
-  const { user, access, admin } = await requireCrmAccess(workspaceId)
-  const requested = new Set(dataScopes[scope] ?? dataScopes.overview)
-  const empty = { data: [] as any[], error: null }
-  const [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules] = await Promise.all([
-    requested.has('leads') ? admin.from('crm_leads').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('accounts') ? admin.from('crm_accounts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('contacts') ? admin.from('crm_contacts').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('deals') ? admin.from('crm_deals').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('activities') ? admin.from('crm_activities').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('due_at', { ascending: true }) : Promise.resolve(empty),
-    requested.has('campaigns') ? admin.from('crm_campaigns').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('notes') ? admin.from('crm_notes').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
-    requested.has('members') ? admin.from('crm_users').select('id, user_id, name, email, role, status').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: true }) : Promise.resolve(empty),
-    requested.has('rules') ? admin.from('crm_automation_rules').select('*').eq('crm_workspace_id', access.crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
-  ])
-  for (const result of [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules]) if (result.error) throw new Error(result.error.message)
+  const { user, access } = await requireCrmAccess(workspaceId)
+  const rows = await getCachedCrmWorkspaceData(access.crmWorkspaceId, scope)
   // Members only receive records explicitly assigned to them. Unassigned leads
   // stay in the manager's queue and must not leak through server actions.
   const privateRows = (rows: any[]) => isManager(access) ? rows : rows.filter((row) => row.owner_user_id === user.id)
-  const visibleActivities = (activities.data ?? []).filter((activity: any) => {
+  const visibleActivities = rows.activities.filter((activity: any) => {
     // A lead reminder belongs to its assignee, including when a manager loads team-wide activity data.
     if (activity.reminder_at && activity.owner_user_id !== user.id) return false
     return isManager(access) || activity.owner_user_id === user.id
   })
   const visible = {
-    leads: privateRows(leads.data ?? []), accounts: privateRows(accounts.data ?? []), contacts: privateRows(contacts.data ?? []), deals: privateRows(deals.data ?? []),
+    leads: privateRows(rows.leads), accounts: privateRows(rows.accounts), contacts: privateRows(rows.contacts), deals: privateRows(rows.deals),
     activities: visibleActivities.sort((a, b) => !a.due_at ? 1 : !b.due_at ? -1 : new Date(a.due_at).getTime() - new Date(b.due_at).getTime()),
   }
   const allowedNotes = new Set([...visible.leads.map((row) => `LEAD:${row.id}`), ...visible.accounts.map((row) => `ACCOUNT:${row.id}`), ...visible.contacts.map((row) => `CONTACT:${row.id}`), ...visible.deals.map((row) => `DEAL:${row.id}`)])
   return {
-    ...visible, campaigns: campaigns.data ?? [],
-    notes: (notes.data ?? []).filter((note: any) => allowedNotes.has(`${note.parent_type}:${note.parent_id}`)), members: members.data ?? [], rules: access.isSuperAdmin ? rules.data ?? [] : [],
+    ...visible, campaigns: rows.campaigns,
+    notes: rows.notes.filter((note: any) => allowedNotes.has(`${note.parent_type}:${note.parent_id}`)), members: rows.members, rules: access.isSuperAdmin ? rows.rules : [],
     access: { isSuperAdmin: access.isSuperAdmin, role: access.isSuperAdmin ? 'SUPER_ADMIN' : access.crmUser?.role ?? 'SALES_REP', userId: user.id, email: user.email ?? '', workspaceId },
   }
 }

@@ -1,9 +1,15 @@
 'use server'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath as nextRevalidatePath } from 'next/cache'
+import { invalidateCrmWorkspaceData } from '@/utils/crm-cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getCrmAccess } from '@/utils/crm-access'
+
+function revalidatePath(path: string) {
+  invalidateCrmWorkspaceData()
+  nextRevalidatePath(path)
+}
 import { redirect } from 'next/navigation'
 
 async function getCtx(workspaceId: string) {

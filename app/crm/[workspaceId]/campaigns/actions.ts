@@ -1,10 +1,16 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath as nextRevalidatePath } from 'next/cache'
+import { invalidateCrmWorkspaceData } from '@/utils/crm-cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getCrmAccess } from '@/utils/crm-access'
+
+function revalidatePath(path: string) {
+  invalidateCrmWorkspaceData()
+  nextRevalidatePath(path)
+}
 
 const VALID_CAMPAIGN_STATUSES = ['PLANNING', 'ACTIVE', 'COMPLETED'] as const
 

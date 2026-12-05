@@ -12,6 +12,7 @@ const successfulLeadStatuses = new Set(['WON', 'CONVERTED'])
 const statusTone: Record<string, { label: string; color: string; badge: string }> = {
   NEW: { label: 'New', color: 'bg-info', badge: 'badge-info' },
   CONTACTED: { label: 'Contacted', color: 'bg-warning', badge: 'badge-warning' },
+  RNR: { label: 'RNR · Not responding', color: 'bg-error', badge: 'badge-error' },
   QUALIFIED: { label: 'Qualified', color: 'bg-success', badge: 'badge-success' },
   PROPOSAL: { label: 'Proposal', color: 'bg-secondary', badge: 'badge-secondary' },
   NEGOTIATION: { label: 'Negotiation', color: 'bg-warning', badge: 'badge-warning' },
@@ -83,7 +84,7 @@ export function CrmHome({ data }: { data: any }) {
         { label: 'Successful leads', value: successfulCount, detail: 'Won or converted', icon: CheckCircle2, tone: 'bg-success/10 text-success' },
       ]
 
-  const statusOrder: (keyof typeof statusTone)[] = ['NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'CONVERTED', 'LOST']
+  const statusOrder: (keyof typeof statusTone)[] = ['NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'CONVERTED', 'LOST']
   const statusCounts = statusOrder.map((status) => ({
     status,
     count: visibleLeads.filter((lead: any) => lead.status === status).length,
