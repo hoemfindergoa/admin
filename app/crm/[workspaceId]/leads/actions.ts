@@ -469,6 +469,8 @@ export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ow
 
   const changedLeads = (requestedLeads ?? []).filter((lead: any) => lead.owner_user_id !== targetUserId)
   if (!changedLeads.length) return { updatedCount: 0 }
+  const firstChangedLead = changedLeads[0]
+  if (!firstChangedLead) return { updatedCount: 0 }
   const changedIds = changedLeads.map((lead: any) => lead.id)
   const { data: updatedRows, error: updateError } = await supabase
     .from('crm_leads')
@@ -496,7 +498,7 @@ export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ow
       kind: 'TASK',
       subject: `${changedLeads.length} leads assigned to you`,
       details: `${changedLeads.length} lead${changedLeads.length === 1 ? ' was' : 's were'} assigned to you by ${user.user_metadata?.full_name ?? user.email ?? 'a manager'}.`,
-      lead_id: changedLeads[0].id,
+      lead_id: firstChangedLead.id,
       owner_user_id: targetUserId,
       created_by: user.id,
       due_at: new Date().toISOString(),

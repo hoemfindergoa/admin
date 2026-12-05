@@ -230,7 +230,7 @@ export function LeadsPage({
         toast.success('Lead created successfully.')
         setSuccess('Lead added successfully!')
         setShowForm(false)
-        ;(e.target as HTMLFormElement).reset()
+          ; (e.target as HTMLFormElement).reset()
       } catch (err: any) {
         toast.error(err.message ?? 'Failed to add lead.')
         setError(err.message ?? 'Failed to add lead.')
@@ -778,22 +778,22 @@ export function LeadsPage({
                   {/* Company + Contact */}
                   <div className="col-span-2 min-w-0 sm:col-span-1">
                     <div className="flex min-w-0 items-center gap-2">
-                    {canAssignLeads && <input
-                      type="checkbox"
-                      className="checkbox checkbox-sm checkbox-primary shrink-0"
-                      checked={selectedLeadIds.includes(lead.id)}
-                      onClick={(event) => event.stopPropagation()}
-                      onChange={() => toggleLeadSelection(lead.id)}
-                      aria-label={`Select ${lead.company_name}`}
-                    />}
-                    <button
-                      type="button"
-                      onClick={() => openLead(lead)}
-                      className="group/title flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded text-left focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                    >
-                      <span className="truncate text-sm font-semibold tracking-tight text-slate-900 group-hover/title:text-indigo-700">{lead.company_name}</span>
-                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
-                    </button>
+                      {canAssignLeads && <input
+                        type="checkbox"
+                        className="checkbox checkbox-sm checkbox-primary shrink-0"
+                        checked={selectedLeadIds.includes(lead.id)}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={() => toggleLeadSelection(lead.id)}
+                        aria-label={`Select ${lead.company_name}`}
+                      />}
+                      <button
+                        type="button"
+                        onClick={() => openLead(lead)}
+                        className="group/title flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded text-left focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                      >
+                        <span className="truncate text-sm font-semibold tracking-tight text-slate-900 group-hover/title:text-indigo-700">{lead.company_name}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
+                      </button>
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                       <User className="h-3 w-3 shrink-0 text-slate-400" />
@@ -804,9 +804,9 @@ export function LeadsPage({
                   {/* Email + Phone */}
                   <div className="col-span-1 flex min-w-0 flex-col gap-1.5 sm:col-span-2 xl:col-span-1">
                     {lead.email && (
-                      <a 
-                        href={`https://mail.google.com/mail/?view=cm&fs=1&to=${lead.email}`} 
-                        target="_blank" 
+                      <a
+                        href={`https://mail.google.com/mail/?view=cm&fs=1&to=${lead.email}`}
+                        target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex min-h-6 min-w-0 items-center gap-1 truncate text-xs font-medium text-slate-600 hover:text-indigo-700 hover:underline"
                       >
@@ -815,10 +815,10 @@ export function LeadsPage({
                       </a>
                     )}
                     {lead.phone ? (
-                      <a 
-                        href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}`} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
+                      <a
+                        href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         className="inline-flex min-h-6 items-center gap-1 text-xs font-medium text-slate-600 hover:text-emerald-700 hover:underline"
                       >
                         <Smartphone className="h-3 w-3 text-emerald-500" />
@@ -959,10 +959,10 @@ export function LeadsPage({
 
       {/* ─── REMARK & FOLLOW-UP MODAL ────────────────────────────────────────────── */}
       <Dialog open={!!activeRemarkLead} onOpenChange={(open) => { if (!open) setActiveRemarkLead(null) }}>
-      {activeRemarkLead && (
-        <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 shadow-2xl sm:rounded-2xl">
+        {activeRemarkLead && (
+          <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 shadow-2xl sm:rounded-2xl">
             {/* Modal Header */}
-          <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 pr-14 sm:px-6 sm:pr-16">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 pr-14 sm:px-6 sm:pr-16">
               <div className="flex min-w-0 items-start gap-3.5">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-50 text-base font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100">
                   {(activeRemarkLead.company_name || '?').slice(0, 1).toUpperCase()}
@@ -986,146 +986,146 @@ export function LeadsPage({
 
             <div className="grid min-h-0 overflow-y-auto lg:grid-cols-2">
               <section className="space-y-5 border-b border-slate-200 p-5 sm:p-6 lg:border-b-0 lg:border-r">
-              {/* Quick 1-Click Action Chips */}
-              <div>
-                <div className="mb-2.5 flex items-baseline justify-between gap-3">
-                  <h4 className="text-sm font-semibold text-slate-900">Quick notes</h4>
-                  <span className="text-[11px] text-slate-500">Saves immediately</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {PRESET_REMARKS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      disabled={remarkLoading}
-                      onClick={() => handleSaveRemark(preset.text)}
-                      className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-wait disabled:opacity-50 ${preset.color}`}
-                    >
-                      <span>{preset.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Custom Remark Box */}
-              <div className="space-y-2">
-                <label htmlFor="lead-remark" className="block text-sm font-semibold text-slate-900">Add a note</label>
-                <textarea
-                  id="lead-remark"
-                  value={customRemark}
-                  onChange={e => setCustomRemark(e.target.value)}
-                  placeholder="Add a call summary, client request, or next step…"
-                  rows={4}
-                  className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-
-              {/* Optional Status Update */}
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
+                {/* Quick 1-Click Action Chips */}
                 <div>
-                  <p className="text-xs font-semibold text-slate-800">Lead status</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">Update while recording your note</p>
+                  <div className="mb-2.5 flex items-baseline justify-between gap-3">
+                    <h4 className="text-sm font-semibold text-slate-900">Quick notes</h4>
+                    <span className="text-[11px] text-slate-500">Saves immediately</span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {PRESET_REMARKS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={remarkLoading}
+                        onClick={() => handleSaveRemark(preset.text)}
+                        className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-wait disabled:opacity-50 ${preset.color}`}
+                      >
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <select
-                  aria-label="Update lead status"
-                  value={newStatus}
-                  onChange={e => setNewStatus(e.target.value)}
-                  className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold capitalize text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                >
-                  {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
-                </select>
-              </div>
 
-              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
-                <button type="button" onClick={() => setActiveRemarkLead(null)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/50">Close</button>
-                <button
-                  type="button"
-                  disabled={remarkLoading || (!customRemark.trim() && newStatus === activeRemarkLead.status)}
-                  onClick={() => handleSaveRemark()}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                  {remarkLoading ? 'Saving…' : customRemark.trim() && newStatus !== activeRemarkLead.status ? 'Save note & status' : newStatus !== activeRemarkLead.status ? 'Update status' : 'Save note'}
-                </button>
-              </div>
+                {/* Custom Remark Box */}
+                <div className="space-y-2">
+                  <label htmlFor="lead-remark" className="block text-sm font-semibold text-slate-900">Add a note</label>
+                  <textarea
+                    id="lead-remark"
+                    value={customRemark}
+                    onChange={e => setCustomRemark(e.target.value)}
+                    placeholder="Add a call summary, client request, or next step…"
+                    rows={4}
+                    className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  />
+                </div>
+
+                {/* Optional Status Update */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">Lead status</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">Update while recording your note</p>
+                  </div>
+                  <select
+                    aria-label="Update lead status"
+                    value={newStatus}
+                    onChange={e => setNewStatus(e.target.value)}
+                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold capitalize text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  >
+                    {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
+                  </select>
+                </div>
+
+                <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                  <button type="button" onClick={() => setActiveRemarkLead(null)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/50">Close</button>
+                  <button
+                    type="button"
+                    disabled={remarkLoading || (!customRemark.trim() && newStatus === activeRemarkLead.status)}
+                    onClick={() => handleSaveRemark()}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Send className="h-4 w-4" />
+                    {remarkLoading ? 'Saving…' : customRemark.trim() && newStatus !== activeRemarkLead.status ? 'Save note & status' : newStatus !== activeRemarkLead.status ? 'Update status' : 'Save note'}
+                  </button>
+                </div>
               </section>
 
               <aside className="space-y-5 bg-slate-50/60 p-5 sm:p-6">
 
-              <form key={activeRemarkLead.id} onSubmit={handleCreateReminder} className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
-                {reminderError && <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium leading-5 text-rose-800">{reminderError}</p>}
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-indigo-700 ring-1 ring-indigo-100">
-                    <BellPlus className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h4 className="text-sm font-semibold text-slate-900">Next follow-up</h4>
-                    <p className="mt-0.5 text-xs leading-5 text-slate-600">Add a reminder to the assigned teammate’s dashboard.</p>
-                  </div>
-                </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <label htmlFor="reminder-subject" className="text-xs font-medium text-slate-700">Reminder</label>
-                    <input id="reminder-subject" name="subject" required maxLength={120} defaultValue={`Call ${activeRemarkLead.contact_name || activeRemarkLead.company_name}`} placeholder="Call the client" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="reminder-date" className="text-xs font-medium text-slate-700">Date and time</label>
-                    <input id="reminder-date" name="due_at" type="datetime-local" required className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="reminder-details" className="text-xs font-medium text-slate-700">Call notes <span className="font-normal text-slate-500">(optional)</span></label>
-                    <input id="reminder-details" name="details" maxLength={2000} placeholder="Ask about the demo" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                  </div>
-                </div>
-                <div className="mt-3 flex justify-end">
-                  <button type="submit" disabled={reminderLoading} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
-                    <CalendarClock className="h-4 w-4" />
-                    {reminderLoading ? 'Scheduling…' : 'Set reminder'}
-                  </button>
-                </div>
-              </form>
-
-              {/* Remark History Timeline */}
-              {(() => {
-                const { all } = getLeadRemarks(activeRemarkLead)
-                if (all.length === 0) return (
-                  <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
-                    <MessageSquare className="mx-auto mb-2 h-5 w-5 text-slate-400" />
-                    <p className="text-sm font-medium text-slate-700">No notes yet</p>
-                    <p className="mt-1 text-xs text-slate-500">Your saved notes will appear here.</p>
-                  </div>
-                )
-
-                return (
-                  <div>
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <div>
-                        <h4 className="text-sm font-semibold text-slate-900">Recent notes</h4>
-                        <p className="mt-0.5 text-xs text-slate-500">{all.length} saved note{all.length === 1 ? '' : 's'}</p>
-                      </div>
-                      <History className="h-4 w-4 text-slate-400" />
+                <form key={activeRemarkLead.id} onSubmit={handleCreateReminder} className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
+                  {reminderError && <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium leading-5 text-rose-800">{reminderError}</p>}
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-indigo-700 ring-1 ring-indigo-100">
+                      <BellPlus className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-semibold text-slate-900">Next follow-up</h4>
+                      <p className="mt-0.5 text-xs leading-5 text-slate-600">Add a reminder to the assigned teammate’s dashboard.</p>
                     </div>
+                  </div>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label htmlFor="reminder-subject" className="text-xs font-medium text-slate-700">Reminder</label>
+                      <input id="reminder-subject" name="subject" required maxLength={120} defaultValue={`Call ${activeRemarkLead.contact_name || activeRemarkLead.company_name}`} placeholder="Call the client" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="reminder-date" className="text-xs font-medium text-slate-700">Date and time</label>
+                      <input id="reminder-date" name="due_at" type="datetime-local" required className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="reminder-details" className="text-xs font-medium text-slate-700">Call notes <span className="font-normal text-slate-500">(optional)</span></label>
+                      <input id="reminder-details" name="details" maxLength={2000} placeholder="Ask about the demo" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
+                    </div>
+                  </div>
+                  <div className="mt-3 flex justify-end">
+                    <button type="submit" disabled={reminderLoading} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
+                      <CalendarClock className="h-4 w-4" />
+                      {reminderLoading ? 'Scheduling…' : 'Set reminder'}
+                    </button>
+                  </div>
+                </form>
 
-                    <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                      {all.map((item, idx) => (
-                        <div key={idx} className="rounded-xl border border-slate-200 bg-white p-3.5">
-                          <p className="whitespace-pre-wrap text-sm leading-5 text-slate-800">{item.body}</p>
-                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                            <span>{item.created_at ? new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Initial note'}</span>
-                            {item.created_by_email && (
-                              <span className="max-w-[180px] truncate">{item.created_by_email}</span>
-                            )}
-                          </div>
+                {/* Remark History Timeline */}
+                {(() => {
+                  const { all } = getLeadRemarks(activeRemarkLead)
+                  if (all.length === 0) return (
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
+                      <MessageSquare className="mx-auto mb-2 h-5 w-5 text-slate-400" />
+                      <p className="text-sm font-medium text-slate-700">No notes yet</p>
+                      <p className="mt-1 text-xs text-slate-500">Your saved notes will appear here.</p>
+                    </div>
+                  )
+
+                  return (
+                    <div>
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-sm font-semibold text-slate-900">Recent notes</h4>
+                          <p className="mt-0.5 text-xs text-slate-500">{all.length} saved note{all.length === 1 ? '' : 's'}</p>
                         </div>
-                      ))}
+                        <History className="h-4 w-4 text-slate-400" />
+                      </div>
+
+                      <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                        {all.map((item, idx) => (
+                          <div key={idx} className="rounded-xl border border-slate-200 bg-white p-3.5">
+                            <p className="whitespace-pre-wrap text-sm leading-5 text-slate-800">{item.body}</p>
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                              <span>{item.created_at ? new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Initial note'}</span>
+                              {item.created_by_email && (
+                                <span className="max-w-[180px] truncate">{item.created_by_email}</span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )
-              })()}
+                  )
+                })()}
               </aside>
             </div>
-        </DialogContent>
-      )}
+          </DialogContent>
+        )}
       </Dialog>
 
       {/* ─── BULK EXCEL UPLOAD MODAL ────────────────────────────────────────────── */}
