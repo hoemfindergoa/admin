@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3, Bell, Briefcase, Building2, CalendarCheck, Contact,
-  LayoutDashboard, LogOut, Megaphone, Menu, MessageCircle, Plus, Settings2, Users, Home,
+  LayoutDashboard, LogOut, Megaphone, Menu, Plus, Settings2, Users, Home,
 } from 'lucide-react'
 import { createBrowserClient } from '@supabase/ssr'
 import { getCrmNotificationSnapshot } from '@/app/crm/[workspaceId]/notification-actions'
@@ -34,8 +34,6 @@ export function CrmShell({
   email,
   avatarUrl,
   notificationCount,
-  unreadMessageCount,
-  initialLatestMessageId,
   initialLatestAssignmentId,
   initialNotificationSnapshotReady,
 }: {
@@ -47,8 +45,6 @@ export function CrmShell({
   email?: string
   avatarUrl?: string | null
   notificationCount?: number
-  unreadMessageCount?: number
-  initialLatestMessageId?: string | null
   initialLatestAssignmentId?: string | null
   initialNotificationSnapshotReady?: boolean
 }) {
@@ -56,8 +52,9 @@ export function CrmShell({
   const router = useRouter()
   const [hovered, setHovered] = useState(false)
   const [notice, setNotice] = useState('')
-  const [liveCounts, setLiveCounts] = useState({ activityCount: notificationCount ?? 0, unreadMessages: unreadMessageCount ?? 0 })
-  const eventIds = useRef({ message: initialLatestMessageId ?? null, assignment: initialLatestAssignmentId ?? null })
+  const [activityCount, setActivityCount] = useState(notificationCount ?? 0)
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null)
+  const assignmentId = useRef(initialLatestAssignmentId ?? null)
   const hasNotificationBaseline = useRef(!!initialNotificationSnapshotReady)
   const audioContext = useRef<AudioContext | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -76,13 +73,22 @@ export function CrmShell({
     { href: `${base}/contacts`, label: 'Contacts', icon: Users },
     { href: `${base}/deals`, label: 'Deals', icon: Briefcase },
     { href: `${base}/activities`, label: 'Activities', icon: CalendarCheck },
-    { href: `${base}/chat`, label: 'Team chat', icon: MessageCircle },
   ]
   const insightLinks = [
     { href: `${base}/campaigns`, label: 'Campaigns', icon: Megaphone },
     { href: `${base}/reports`, label: 'Reports', icon: BarChart3 },
   ]
   const manager = isSuperAdmin || ['SALES_MANAGER', 'CRM_ADMIN'].includes(role)
+
+  useEffect(() => {
+    setNavigatingTo(null)
+  }, [pathname])
+
+  useEffect(() => {
+    if (!navigatingTo) return
+    const timeout = window.setTimeout(() => setNavigatingTo(null), 15000)
+    return () => window.clearTimeout(timeout)
+  }, [navigatingTo])
 
   useEffect(() => {
     const unlockAudio = () => {
@@ -107,41 +113,24 @@ export function CrmShell({
       try {
         const snapshot = await getCrmNotificationSnapshot(workspaceId)
         if (!active) return
-        setLiveCounts({ activityCount: snapshot.activityCount, unreadMessages: snapshot.unreadMessages })
+        setActivityCount(snapshot.activityCount)
         if (!hasNotificationBaseline.current) {
-          eventIds.current = { message: snapshot.latestMessageId, assignment: snapshot.latestAssignmentId }
+          assignmentId.current = snapshot.latestAssignmentId
           hasNotificationBaseline.current = true
           return
         }
-        const newMessage = !!snapshot.latestMessageId && snapshot.latestMessageId !== eventIds.current.message
-        const newAssignment = !!snapshot.latestAssignmentId && snapshot.latestAssignmentId !== eventIds.current.assignment
-        eventIds.current = { message: snapshot.latestMessageId, assignment: snapshot.latestAssignmentId }
-        if (newMessage || newAssignment) {
-          const message = [newMessage ? 'You have a new team message.' : '', newAssignment ? 'A lead was assigned to you.' : ''].filter(Boolean).join(' ')
-          setNotice(message)
+        const newAssignment = !!snapshot.latestAssignmentId && snapshot.latestAssignmentId !== assignmentId.current
+        assignmentId.current = snapshot.latestAssignmentId
+        if (newAssignment) {
+          setNotice('A lead was assigned to you.')
           if (noticeTimer.current) clearTimeout(noticeTimer.current)
           noticeTimer.current = setTimeout(() => setNotice(''), 6500)
           try {
             if (!audioContext.current) audioContext.current = new window.AudioContext()
             const context = audioContext.current
-            if (context.state === 'suspended') void context.resume().then(() => {
-              if (newAssignment) playChime(context, 660)
-              if (newMessage) setTimeout(() => {
-                if (context.state === 'running') {
-                  playChime(context, 880)
-                  setTimeout(() => { if (context.state === 'running') playChime(context, 1046) }, 140)
-                }
-              }, newAssignment ? 180 : 0)
-            })
-            else {
-              if (newAssignment) playChime(context, 660)
-              if (newMessage) setTimeout(() => {
-                if (context.state === 'running') {
-                  playChime(context, 880)
-                  setTimeout(() => { if (context.state === 'running') playChime(context, 1046) }, 140)
-                }
-              }, newAssignment ? 180 : 0)
-            }
+            const chime = () => { if (context.state === 'running') playChime(context, 660) }
+            if (context.state === 'suspended') void context.resume().then(chime)
+            else chime()
           } catch { /* Sound is best-effort; the live notice still appears. */ }
         }
       } catch { /* A schema upgrade may be pending; keep the shell usable. */ }
@@ -162,10 +151,9 @@ export function CrmShell({
       {links.map(({ href, label, icon: Icon }) => {
         const active = href === base ? pathname === href : pathname.startsWith(href)
         return <li key={href}>
-          <Link href={href} title={!expanded ? label : undefined} aria-label={!expanded && label === 'Team chat' && liveCounts.unreadMessages > 0 ? `${label}, ${liveCounts.unreadMessages} unread` : !expanded ? label : undefined} aria-current={active ? 'page' : undefined} onClick={() => { const input = document.getElementById(drawerId) as HTMLInputElement | null; if (input) input.checked = false }} className={`${active ? 'menu-active bg-white/10 font-semibold text-white' : 'text-neutral-content/70 hover:bg-white/5 hover:text-white'} min-h-10 gap-3 rounded-xl ${expanded ? '' : 'lg:justify-center lg:px-0 lg:relative'}`}>
+          <Link href={href} title={!expanded ? label : undefined} aria-label={!expanded ? label : undefined} aria-current={active ? 'page' : undefined} onClick={() => { if (href !== pathname) setNavigatingTo(label); const input = document.getElementById(drawerId) as HTMLInputElement | null; if (input) input.checked = false }} className={`${active ? 'menu-active bg-white/10 font-semibold text-white' : 'text-neutral-content/70 hover:bg-white/5 hover:text-white'} min-h-10 gap-3 rounded-xl ${expanded ? '' : 'lg:justify-center lg:px-0 lg:relative'}`}>
             <Icon className="h-[18px] w-[18px] shrink-0" /><span className={`truncate ${expanded ? '' : 'lg:hidden'}`}>{label}</span>
-            {label === 'Activities' && liveCounts.activityCount > 0 && <span className={`badge badge-primary badge-sm ${expanded ? 'ml-auto' : 'lg:absolute lg:-right-1 lg:-top-1 lg:badge-xs'}`}>{liveCounts.activityCount > 99 ? '99+' : liveCounts.activityCount}</span>}
-            {label === 'Team chat' && liveCounts.unreadMessages > 0 && <span className={`badge badge-primary ${expanded ? 'badge-sm ml-auto' : 'badge-xs lg:absolute lg:-right-1 lg:-top-1'}`}>{liveCounts.unreadMessages > 99 ? '99+' : liveCounts.unreadMessages}</span>}
+            {label === 'Activities' && activityCount > 0 && <span className={`badge badge-primary badge-sm ${expanded ? 'ml-auto' : 'lg:absolute lg:-right-1 lg:-top-1 lg:badge-xs'}`}>{activityCount > 99 ? '99+' : activityCount}</span>}
           </Link>
         </li>
       })}
@@ -195,16 +183,16 @@ export function CrmShell({
           <div className="flex-none lg:hidden">
             <label htmlFor={drawerId} className="btn btn-ghost btn-square drawer-button" aria-label="Open CRM navigation"><Menu className="h-5 w-5" /></label>
           </div>
-          <h1 className="truncate py-4 text-lg font-semibold">{pageTitle}</h1>
+          <div className="flex min-w-0 items-center gap-3"><h1 className="truncate py-4 text-lg font-semibold">{pageTitle}</h1>{navigatingTo && <span role="status" aria-live="polite" className="badge badge-ghost gap-2 text-xs font-medium text-base-content/65"><span className="loading loading-spinner loading-xs" />Opening {navigatingTo}…</span>}</div>
           <div className="ml-auto flex items-center gap-2">
             <Link href={`${base}/activities`} className="btn btn-ghost btn-square relative" aria-label="View activities and reminders">
               <Bell className="h-[18px] w-[18px]" />
-              {liveCounts.activityCount > 0 && <span className="badge badge-error badge-xs absolute right-1 top-1" />}
+              {activityCount > 0 && <span className="badge badge-error badge-xs absolute right-1 top-1" />}
             </Link>
             <Link href={`${base}/leads?new=1`} className="btn btn-primary btn-sm gap-2"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Add lead</span><span className="sm:hidden">Lead</span></Link>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-8 sm:px-6 sm:py-7 xl:px-8">{children}</main>
+        <main aria-busy={!!navigatingTo} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-8 sm:px-6 sm:py-7 xl:px-8">{children}</main>
       </div>
 
       {notice && <div role="status" aria-live="polite" className="alert alert-info fixed right-4 top-20 z-[90] w-[min(24rem,calc(100vw-2rem))] border border-info/20 bg-base-100 text-sm shadow-xl"><Bell className="h-4 w-4 shrink-0 text-info" /><span>{notice}</span><button type="button" className="btn btn-ghost btn-xs" onClick={() => setNotice('')}>Dismiss</button></div>}
@@ -224,7 +212,7 @@ export function CrmShell({
             {manageLinks.length > 0 && <div><div className={`menu-title px-5 pb-1 pt-1 text-neutral-content/45 ${expanded ? '' : 'lg:hidden'}`}>Manage</div><ul className="menu menu-sm gap-1 px-2">
               {manageLinks.map(({ href, label, icon: Icon }) => {
                 const active = pathname.startsWith(href)
-                return <li key={href}><Link href={href} title={!expanded ? label : undefined} aria-label={!expanded ? label : undefined} aria-current={active ? 'page' : undefined} onClick={() => { const input = document.getElementById(drawerId) as HTMLInputElement | null; if (input) input.checked = false }} className={`${active ? 'menu-active bg-white/10 font-semibold text-white' : 'text-neutral-content/70 hover:bg-white/5 hover:text-white'} min-h-10 gap-3 rounded-xl ${expanded ? '' : 'lg:justify-center lg:px-0'}`}><Icon className="h-[18px] w-[18px] shrink-0" /><span className={`${expanded ? '' : 'lg:hidden'}`}>{label}</span></Link></li>
+                return <li key={href}><Link href={href} title={!expanded ? label : undefined} aria-label={!expanded ? label : undefined} aria-current={active ? 'page' : undefined} onClick={() => { if (href !== pathname) setNavigatingTo(label); const input = document.getElementById(drawerId) as HTMLInputElement | null; if (input) input.checked = false }} className={`${active ? 'menu-active bg-white/10 font-semibold text-white' : 'text-neutral-content/70 hover:bg-white/5 hover:text-white'} min-h-10 gap-3 rounded-xl ${expanded ? '' : 'lg:justify-center lg:px-0'}`}><Icon className="h-[18px] w-[18px] shrink-0" /><span className={`${expanded ? '' : 'lg:hidden'}`}>{label}</span></Link></li>
               })}
             </ul></div>}
           </nav>
@@ -238,7 +226,6 @@ export function CrmShell({
           </div>
         </aside>
       </div>
-      {notice && <div role="status" aria-live="polite" className="alert alert-info fixed right-4 top-20 z-[90] w-[min(24rem,calc(100vw-2rem))] border border-info/20 bg-base-100 text-sm shadow-xl"><Bell className="h-4 w-4 shrink-0 text-info" /><span>{notice}</span><button type="button" className="btn btn-ghost btn-xs" onClick={() => setNotice('')}>Dismiss</button></div>}
     </div>
   )
 }

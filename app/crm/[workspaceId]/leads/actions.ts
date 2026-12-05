@@ -107,13 +107,13 @@ const STATUS_ALIASES: Record<string, string> = {
 }
 
 export type BulkImportLeadsResult =
-  | { ok: true; importedCount: number }
+  | { ok: true; importedCount: number; unmatchedAssignees: Array<{ name: string; count: number }> }
   | { ok: false; error: string }
 
 export async function bulkImportLeads(
   workspaceId: string,
   rows: BulkLeadRow[],
-  options?: { defaultOwnerUserId?: string; defaultCampaignId?: string }
+  options?: { defaultCampaignId?: string }
 ): Promise<BulkImportLeadsResult> {
   try {
     const supabase = createClient(await cookies())
@@ -146,21 +146,20 @@ export async function bulkImportLeads(
     if (campaignsError) return { ok: false, error: campaignsError.message }
 
     const activeMembers = (members ?? []).filter((member) => Boolean(member.user_id))
-    const memberById = new Map(activeMembers.map((member) => [member.user_id as string, member]))
-    const memberByEmail = new Map(activeMembers.filter((m) => m.email).map((m) => [String(m.email).trim().toLowerCase(), m.user_id as string]))
-    const memberByName = new Map(activeMembers.filter((m) => m.name).map((m) => [String(m.name).trim().toLowerCase(), m.user_id as string]))
+    const normalizeAssignee = (value: string) => value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+    const memberById = new Map(activeMembers.map((member) => [String(member.user_id).toLowerCase(), member]))
+    const memberByEmail = new Map(activeMembers.filter((m) => m.email).map((m) => [normalizeAssignee(String(m.email)), m.user_id as string]))
+    const memberIdsByName = new Map<string, Set<string>>()
+    for (const member of activeMembers) {
+      const normalizedName = normalizeAssignee(String(member.name ?? ''))
+      if (!normalizedName) continue
+      const ids = memberIdsByName.get(normalizedName) ?? new Set<string>()
+      ids.add(member.user_id as string)
+      memberIdsByName.set(normalizedName, ids)
+    }
 
     const campaignById = new Map((campaigns ?? []).map((campaign) => [campaign.id, campaign.id]))
     const campaignByName = new Map((campaigns ?? []).filter((c) => c.name).map((c) => [String(c.name).trim().toLowerCase(), c.id]))
-
-    const requestedDefaultOwner = String(options?.defaultOwnerUserId ?? '').trim()
-    let defaultOwnerUserId = user.id
-    if (requestedDefaultOwner && requestedDefaultOwner !== user.id) {
-      if (!memberById.has(requestedDefaultOwner)) {
-        return { ok: false, error: 'Choose an active teammate for the default assignee.' }
-      }
-      defaultOwnerUserId = requestedDefaultOwner
-    }
 
     const requestedDefaultCampaign = String(options?.defaultCampaignId ?? '').trim()
     let defaultCampaignId: string | null = null
@@ -172,10 +171,11 @@ export async function bulkImportLeads(
       defaultCampaignId = matchedCampaign
     }
 
-    const userFullName = String((user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? '').trim().toLowerCase()
-    const userEmailLower = (user.email ?? '').trim().toLowerCase()
+    const userFullName = normalizeAssignee(String((user.user_metadata as Record<string, unknown> | undefined)?.full_name ?? ''))
+    const userEmailLower = normalizeAssignee(user.email ?? '')
 
     const rowErrors: string[] = []
+    const unmatchedAssignees = new Map<string, { name: string; count: number }>()
     const prepared = rows.map((row, index) => {
       const rowLabel = `Row ${row.rowNumber || index + 2}`
       const companyName = String(row.company_name ?? '').trim()
@@ -223,19 +223,22 @@ export async function bulkImportLeads(
         }
       }
 
-      let ownerUserId = defaultOwnerUserId
+      let ownerUserId: string | null = null
       if (rawAssignee) {
-        const lower = rawAssignee.toLowerCase()
-        const isSelf = lower === 'me' || lower === 'self' || (userEmailLower && lower === userEmailLower) || (userFullName && lower === userFullName)
+        const normalizedAssignee = normalizeAssignee(rawAssignee)
+        const isSelf = normalizedAssignee === 'me' || normalizedAssignee === 'self' || (userEmailLower && normalizedAssignee === userEmailLower) || (userFullName && normalizedAssignee === userFullName)
+        const matchingNames = memberIdsByName.get(normalizedAssignee)
         const matchedOwner =
           (isSelf ? user.id : undefined) ??
-          (memberById.has(rawAssignee) ? rawAssignee : undefined) ??
-          memberByEmail.get(lower) ??
-          memberByName.get(lower)
-        if (!matchedOwner) {
-          rowErrors.push(`${rowLabel}: Assignee "${rawAssignee}" is not an active teammate in this workspace.`)
-        } else {
+          memberById.get(normalizedAssignee)?.user_id ??
+          memberByEmail.get(normalizedAssignee) ??
+          (matchingNames?.size === 1 ? [...matchingNames][0] : undefined)
+        if (matchedOwner) {
           ownerUserId = matchedOwner
+        } else {
+          const existing = unmatchedAssignees.get(normalizedAssignee)
+          if (existing) existing.count += 1
+          else unmatchedAssignees.set(normalizedAssignee, { name: rawAssignee, count: 1 })
         }
       }
 
@@ -293,36 +296,38 @@ export async function bulkImportLeads(
     if (created.length > 0) {
       const workspaceIdValue = access.crmWorkspaceId
       const performanceEvents = created.flatMap((lead) => {
-        const assigneeId = lead.owner_user_id ?? user.id
         const events: Array<{
           crm_workspace_id: string
           lead_id: string
           actor_user_id: string
           event_type: 'ASSIGNED' | 'CLOSED'
-          assigned_to_user_id: string
+          assigned_to_user_id: string | null
           status: string | null
-        }> = [{
+        }> = []
+        if (lead.owner_user_id) events.push({
           crm_workspace_id: workspaceIdValue,
           lead_id: lead.id,
           actor_user_id: user.id,
           event_type: 'ASSIGNED',
-          assigned_to_user_id: assigneeId,
+          assigned_to_user_id: lead.owner_user_id,
           status: null,
-        }]
+        })
         if (lead.status === 'WON') {
           events.push({
             crm_workspace_id: workspaceIdValue,
             lead_id: lead.id,
             actor_user_id: user.id,
             event_type: 'CLOSED',
-            assigned_to_user_id: assigneeId,
+            assigned_to_user_id: lead.owner_user_id,
             status: 'WON',
           })
         }
         return events
       })
-      const { error: perfError } = await admin.from('crm_lead_performance_events').insert(performanceEvents)
-      if (perfError) console.error('Could not record bulk CRM lead performance events:', perfError.message)
+      if (performanceEvents.length > 0) {
+        const { error: perfError } = await admin.from('crm_lead_performance_events').insert(performanceEvents)
+        if (perfError) console.error('Could not record bulk CRM lead performance events:', perfError.message)
+      }
 
       // Notify teammates who received assigned leads in this upload
       const countsByAssignee = new Map<string, { count: number; firstLeadId: string }>()
@@ -351,7 +356,7 @@ export async function bulkImportLeads(
     revalidatePath(`/crm/${workspaceId}`)
     revalidatePath(`/crm/${workspaceId}/leads`)
     revalidatePath(`/crm/${workspaceId}/performance`)
-    return { ok: true, importedCount: created.length }
+    return { ok: true, importedCount: created.length, unmatchedAssignees: [...unmatchedAssignees.values()] }
   } catch (err) {
     console.error('[bulkImportLeads] Unexpected error:', err)
     const message = err instanceof Error ? err.message : 'Unexpected server error while importing leads.'

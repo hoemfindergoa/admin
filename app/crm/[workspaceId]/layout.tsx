@@ -31,8 +31,6 @@ export default async function CrmWorkspaceLayout({
       email={user.email ?? undefined}
       avatarUrl={user.user_metadata?.avatar_url ?? user.user_metadata?.picture ?? null}
       notificationCount={notificationSnapshot?.activityCount ?? 0}
-      unreadMessageCount={notificationSnapshot?.unreadMessages ?? 0}
-      initialLatestMessageId={notificationSnapshot?.latestMessageId ?? null}
       initialLatestAssignmentId={notificationSnapshot?.latestAssignmentId ?? null}
       initialNotificationSnapshotReady={notificationSnapshot !== null}
     >

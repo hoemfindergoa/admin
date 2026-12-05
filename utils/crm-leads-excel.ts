@@ -26,7 +26,7 @@ export const CRM_LEAD_TEMPLATE_COLUMNS = [
   { key: 'source', label: 'Source', required: false, hint: 'Website, Instagram, Referral, etc.', width: 16 },
   { key: 'status', label: 'Status', required: false, hint: 'NEW, CONTACTED, QUALIFIED, etc.', width: 16 },
   { key: 'campaign', label: 'Campaign', required: false, hint: 'Existing campaign name (optional)', width: 22 },
-  { key: 'assigned_to', label: 'Assigned To', required: false, hint: 'Teammate email or name (optional)', width: 26 },
+  { key: 'assigned_to', label: 'Assigned To', required: false, hint: 'Active teammate name or email; unmatched names stay unassigned', width: 32 },
   { key: 'next_follow_up', label: 'Next Follow-up', required: false, hint: 'YYYY-MM-DD (optional)', width: 18 },
   { key: 'notes', label: 'Notes', required: false, hint: 'Initial remark or context', width: 32 },
 ] as const
@@ -83,6 +83,10 @@ const HEADER_ALIASES: Record<string, keyof Omit<BulkLeadRow, 'rowNumber'>> = {
   campaign_id: 'campaign',
 
   assigned_to: 'assigned_to',
+  assigned_to_name: 'assigned_to',
+  assigned_user: 'assigned_to',
+  assigned_user_name: 'assigned_to',
+  assignee_name: 'assigned_to',
   assignee: 'assigned_to',
   owner: 'assigned_to',
   owner_email: 'assigned_to',

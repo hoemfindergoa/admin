@@ -121,7 +121,6 @@ export function LeadsPage({
   const [bulkRows, setBulkRows] = useState<BulkLeadRow[]>([])
   const [bulkFileName, setBulkFileName] = useState('')
   const [bulkError, setBulkError] = useState('')
-  const [bulkDefaultOwner, setBulkDefaultOwner] = useState<string>(access.userId ?? '')
   const [bulkDefaultCampaign, setBulkDefaultCampaign] = useState<string>('')
   const [bulkUploading, setBulkUploading] = useState(false)
 
@@ -129,7 +128,6 @@ export function LeadsPage({
     setBulkRows([])
     setBulkFileName('')
     setBulkError('')
-    setBulkDefaultOwner(access.userId ?? '')
     setBulkDefaultCampaign('')
     if (bulkFileInputRef.current) bulkFileInputRef.current.value = ''
   }
@@ -157,7 +155,6 @@ export function LeadsPage({
     setBulkUploading(true)
     try {
       const result = await bulkImportLeads(workspaceId, bulkRows, {
-        defaultOwnerUserId: bulkDefaultOwner || undefined,
         defaultCampaignId: bulkDefaultCampaign || undefined,
       })
       if (!result.ok) {
@@ -166,8 +163,14 @@ export function LeadsPage({
         return
       }
       const msg = `${result.importedCount} lead${result.importedCount === 1 ? '' : 's'} uploaded successfully.`
+      const unmatchedCount = result.unmatchedAssignees.reduce((total, assignee) => total + assignee.count, 0)
+      const unmatchedNames = result.unmatchedAssignees.slice(0, 3).map(({ name }) => name).join(', ')
+      const unmatchedMessage = unmatchedCount
+        ? `${unmatchedCount} row${unmatchedCount === 1 ? '' : 's'} left unassigned: ${unmatchedNames}${result.unmatchedAssignees.length > 3 ? ', …' : ''}.`
+        : ''
       toast.success(msg)
-      setSuccess(msg)
+      if (unmatchedMessage) toast.warning(unmatchedMessage)
+      setSuccess([msg, unmatchedMessage].filter(Boolean).join(' '))
       setBulkOpen(false)
       resetBulkState()
     } catch (cause) {
@@ -1178,14 +1181,14 @@ export function LeadsPage({
                 </div>
               </div>
 
-              {/* Step 2: Upload Excel + Optional defaults */}
+              {/* Step 2: Upload Excel + Optional campaign default */}
               <div className="space-y-4">
                 <div>
                   <label htmlFor="crm-leads-excel-file" className="block text-sm font-semibold text-slate-900">
                     2. Upload filled Excel (.xlsx) or CSV (.csv)
                   </label>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Columns marked with * are required. Leave Status empty to default to NEW.
+                    Columns marked with * are required. Put a teammate name or email in Assigned To; unmatched names and blank cells stay unassigned. Leave Status empty to default to NEW.
                   </p>
                   <input
                     ref={bulkFileInputRef}
@@ -1199,29 +1202,7 @@ export function LeadsPage({
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <label htmlFor="bulk-default-owner" className="block text-xs font-semibold text-slate-700">
-                      Default assignee (when Assigned To column is blank)
-                    </label>
-                    <select
-                      id="bulk-default-owner"
-                      value={bulkDefaultOwner}
-                      onChange={(e) => setBulkDefaultOwner(e.target.value)}
-                      disabled={bulkUploading}
-                      className="select select-bordered select-sm h-10 w-full bg-white text-xs font-medium"
-                    >
-                      <option value={access.userId}>Assign to Me</option>
-                      {members
-                        ?.filter((m) => m.status === 'ACTIVE' && m.user_id && m.user_id !== access.userId)
-                        .map((m) => (
-                          <option key={m.user_id} value={m.user_id}>
-                            {m.name || m.email}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
                     <label htmlFor="bulk-default-campaign" className="block text-xs font-semibold text-slate-700">
                       Default campaign (when Campaign column is blank)
                     </label>
@@ -1299,7 +1280,7 @@ export function LeadsPage({
                             <td>
                               <span className="badge badge-ghost badge-xs">{row.status || 'NEW'}</span>
                             </td>
-                            <td className="text-slate-600">{row.assigned_to || 'Default'}</td>
+                            <td className="text-slate-600">{row.assigned_to || 'Unassigned'}</td>
                           </tr>
                         ))}
                       </tbody>
