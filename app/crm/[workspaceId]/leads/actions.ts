@@ -396,6 +396,67 @@ export async function updateLeadStatus(workspaceId: string, leadId: string, stat
   revalidatePath(`/crm/${workspaceId}/performance`)
 }
 
+export async function bulkUpdateLeadStatus(workspaceId: string, leadIds: string[], status: string) {
+  if (!VALID_BULK_LEAD_STATUSES.includes(status)) throw new Error('Invalid lead status.')
+  const uniqueLeadIds = [...new Set((leadIds ?? []).filter((id) => typeof id === 'string' && id.trim()))]
+  if (!uniqueLeadIds.length) throw new Error('Select at least one lead.')
+  if (uniqueLeadIds.length > 500) throw new Error('Change the status of up to 500 leads at a time.')
+
+  const supabase = createClient(await cookies())
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const access = await getCrmAccess(user.id, workspaceId)
+  if (!access.canAccessCrm || !isManager(access)) throw new Error('Only admins and sales managers can change multiple lead statuses.')
+  const admin = createAdminClient()
+
+  const { data: requestedLeads, error: leadsError } = await admin
+    .from('crm_leads')
+    .select('id, status, owner_user_id')
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', uniqueLeadIds)
+  if (leadsError) throw new Error(leadsError.message)
+  if ((requestedLeads ?? []).length !== uniqueLeadIds.length) throw new Error('Some selected leads are no longer available. Refresh and try again.')
+  if ((requestedLeads ?? []).some((lead: any) => lead.status === 'DELETED')) throw new Error('Archived leads cannot be changed through bulk actions.')
+
+  const changedLeads = (requestedLeads ?? []).filter((lead: any) => lead.status !== status)
+  if (!changedLeads.length) return { updatedCount: 0 }
+  const changedIds = changedLeads.map((lead: any) => lead.id)
+  const { data: updatedRows, error: updateError } = await supabase
+    .from('crm_leads')
+    .update({ status, updated_by: user.id, updated_by_email: user.email ?? null })
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', changedIds)
+    .select('id')
+
+  if (updateError) {
+    if (status === 'RNR' && (updateError.code === '23514' || updateError.message.includes('crm_leads_status_check'))) {
+      throw new Error('The CRM database does not allow RNR yet. Run schema_crm_rnr_status.sql in Supabase, then retry.')
+    }
+    throw new Error(updateError.message)
+  }
+  if ((updatedRows ?? []).length !== changedIds.length) throw new Error('Some leads could not be updated. Refresh the list and try again.')
+
+  if (['WON', 'CONVERTED'].includes(status)) {
+    const closeEvents = changedLeads.map((lead: any) => ({
+      crm_workspace_id: access.crmWorkspaceId,
+      lead_id: lead.id,
+      actor_user_id: user.id,
+      event_type: 'CLOSED',
+      assigned_to_user_id: lead.owner_user_id ?? user.id,
+      status,
+    }))
+    if (closeEvents.length) {
+      const { error: eventError } = await admin.from('crm_lead_performance_events').insert(closeEvents)
+      if (eventError) console.error('Could not record bulk lead status performance events:', eventError.message)
+    }
+  }
+
+  revalidatePath(`/crm/${workspaceId}`)
+  revalidatePath(`/crm/${workspaceId}/leads`)
+  revalidatePath(`/crm/${workspaceId}/performance`)
+  return { updatedCount: changedLeads.length }
+}
+
 // ─── Assign lead to user ──────────────────────────────────────────────────
 export async function assignLead(workspaceId: string, leadId: string, ownerUserId: string) {
   const { user, access, supabase, admin, lead } = await requireLead(workspaceId, leadId)

@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label"
 import { createOrganization } from "../actions"
 import { redirect } from "next/navigation"
 import Link from "next/link"
+import { FranchiseSetupFields } from "@/components/franchise-setup-fields"
 
 export default function CreateOrganizationPage() {
 
@@ -62,22 +63,9 @@ export default function CreateOrganizationPage() {
                 <Input type="date" id="session_end_date" name="session_end_date" />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="email">Official Email</Label>
-                <Input type="email" id="email" name="email" placeholder="contact@branch.com" />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="phone">Official Phone</Label>
-                <Input type="tel" id="phone" name="phone" placeholder="+1 (555) 000-0000" />
-              </div>
-
-              <div className="space-y-2 col-span-2">
-                <Label htmlFor="address">Address</Label>
-                <Input id="address" name="address" placeholder="123 School Ave, City, State" />
-              </div>
-
             </div>
+
+            <FranchiseSetupFields idPrefix="create-route" requirePartner />
 
             <div className="flex justify-end pt-6 gap-4">
               <Link href="/dashboard">

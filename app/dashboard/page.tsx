@@ -68,8 +68,10 @@ export default async function DashboardRootPage() {
   }
   const money = (amount: number | null) => amount == null ? '—' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount)
 
+  let showCrmLink = false
   if (allOrgs.length === 0 && user) {
     const crmAccess = await getCrmAccess(user.id)
+    showCrmLink = crmAccess.canCreateCrmWorkspace || crmAccess.canAccessCrm
     if (crmAccess.isCrmMember) redirect('/crm')
     const { data: teacherProfiles } = await supabase.from('school_teachers').select('org_id').eq('user_id', user.id).eq('status', 'ACTIVE').order('created_at').limit(1)
     if (teacherProfiles?.[0]) redirect(`/teacher/${teacherProfiles[0].org_id}`)
@@ -159,7 +161,7 @@ export default async function DashboardRootPage() {
         </div>
       )}
 
-      <FranchiseList allOrgs={allOrgs} ownedOrgIds={Array.from(ownedOrgIds)} />
+      <FranchiseList allOrgs={allOrgs} ownedOrgIds={Array.from(ownedOrgIds)} showCrmLink={showCrmLink} />
     </div>
   )
 }

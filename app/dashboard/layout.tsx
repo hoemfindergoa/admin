@@ -13,13 +13,13 @@ export default async function DashboardRootLayout({
 }) {
   const supabase = createClient(await cookies())
   const { data: { user } } = await supabase.auth.getUser()
-  let isOwner = false;
+  let showCrmButton = false;
   if (user) {
     const access = await getCrmAccess(user.id)
     if (access.isCrmMember) redirect('/crm')
       
     const { count } = await supabase.from('organizations').select('*', { count: 'exact', head: true }).eq('owner_id', user.id);
-    isOwner = count ? count > 0 : false;
+    showCrmButton = !!access.canCreateCrmWorkspace || !!access.canAccessCrm || (count ? count > 0 : false);
   }
   return (
     <div className="flex min-h-screen w-full bg-zinc-50/50">
@@ -30,7 +30,7 @@ export default async function DashboardRootLayout({
              <DashboardUserNav 
                email={user?.email} 
                avatarUrl={user?.user_metadata?.avatar_url} 
-               showCrmButton={isOwner}
+               showCrmButton={showCrmButton}
              />
           </div>
         </header>

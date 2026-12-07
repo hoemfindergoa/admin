@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, Plus, Search, Tag } from 'lucide-react'
+import { BarChart3, Building2, Plus, Search, Tag } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,7 +9,7 @@ import { CreateFranchiseSheet } from '@/components/create-franchise-sheet'
 import { EditFranchiseSheet } from '@/components/edit-franchise-sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
-export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedOrgIds: string[] }) {
+export function FranchiseList({ allOrgs, ownedOrgIds, showCrmLink = false }: { allOrgs: any[], ownedOrgIds: string[], showCrmLink?: boolean }) {
   const [search, setSearch] = useState('')
   const [brandFilter, setBrandFilter] = useState<string>('ALL')
 
@@ -17,6 +17,10 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
     const matchesSearch = 
       org.name?.toLowerCase().includes(search.toLowerCase()) || 
       org.course_type?.toLowerCase().includes(search.toLowerCase()) ||
+      org.model?.toLowerCase().includes(search.toLowerCase()) ||
+      org.city?.toLowerCase().includes(search.toLowerCase()) ||
+      org.state?.toLowerCase().includes(search.toLowerCase()) ||
+      org.authorization_code?.toLowerCase().includes(search.toLowerCase()) ||
       org.email?.toLowerCase().includes(search.toLowerCase()) ||
       org.phone?.toLowerCase().includes(search.toLowerCase())
 
@@ -36,9 +40,14 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
           </div>
           <h2 className="text-xl font-bold tracking-tight text-zinc-900">No franchises yet</h2>
           <p className="text-[14px] text-zinc-500 mt-2 max-w-sm font-medium">
-            You haven't created any school franchises yet. Create your first organization to access the management dashboard.
+            You haven't created any school franchises yet. The Sales CRM is available separately from your school franchises.
           </p>
-          <div className="mt-6">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {showCrmLink && (
+              <Button asChild size="lg" variant="outline" className="gap-2 rounded-full border-zinc-300 px-6 font-semibold">
+                <Link href="/crm"><BarChart3 className="h-5 w-5" />Open Sales CRM</Link>
+              </Button>
+            )}
             <CreateFranchiseSheet
               trigger={
                 <Button size="lg" className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md transition-colors rounded-full font-semibold px-6">
@@ -58,7 +67,7 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
         <div className="relative w-full max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
           <Input 
-            placeholder="Search by name, email, phone or course type..." 
+            placeholder="Search by name, model, city, email or phone..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 bg-white border-zinc-200 h-10 shadow-sm rounded-xl focus-visible:ring-indigo-500"
@@ -96,6 +105,16 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredOrgs.map((org: any) => {
             const userOwnsOrg = ownedOrgIds.includes(org.id)
+            const statusLabel = org.status === 'WORK_IN_PROGRESS'
+              ? 'Work in progress'
+              : org.status?.toLowerCase().replaceAll('_', ' ')
+            const statusTone = org.status === 'OPERATIONAL'
+              ? 'badge-success'
+              : org.status === 'HOLD'
+                ? 'badge-warning'
+                : org.status === 'CLOSED'
+                  ? 'badge-neutral'
+                  : 'badge-info'
             return (
               <div key={org.id} className="flex flex-col rounded-2xl border border-zinc-200 bg-white shadow-sm hover:shadow-md hover:border-zinc-300 transition-all overflow-hidden group">
                 <div className="flex flex-row items-start justify-between px-6 py-5 border-b border-zinc-100 bg-zinc-50/30">
@@ -110,19 +129,22 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
                     <div className="space-y-1 flex-1 pr-4">
                       <div className="flex flex-col">
                         <h3 className="text-[17px] font-bold text-zinc-900 tracking-tight leading-tight">{org.name}</h3>
-                        {org.franchise_brand && (
-                          <div className="mt-1">
+                        {(org.franchise_brand || org.status) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            {org.status && <span className={`badge badge-sm badge-soft ${statusTone} capitalize`}>{statusLabel}</span>}
+                            {org.franchise_brand && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 uppercase tracking-wider">
                               {org.franchise_brand}
                             </span>
+                            )}
                           </div>
                         )}
                       </div>
-                      <p className="text-[12px] font-medium text-zinc-500 mt-1">{org.course_type} • {org.affiliation || 'No Affiliation'}</p>
+                      <p className="text-[12px] font-medium text-zinc-500 mt-1">{org.model || org.course_type || 'School'}{org.city || org.state ? ` · ${[org.city, org.state].filter(Boolean).join(', ')}` : ''}</p>
                     </div>
                   </div>
                   {userOwnsOrg && (
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
                       <EditFranchiseSheet org={org} />
                     </div>
                   )}
@@ -130,11 +152,11 @@ export function FranchiseList({ allOrgs, ownedOrgIds }: { allOrgs: any[], ownedO
                 <div className="flex-1 px-6 py-5">
                   <div className="grid grid-cols-2 gap-y-4 gap-x-4 text-sm">
                     <div className="space-y-1">
-                      <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Email</span>
+                      <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">School Email</span>
                       <p className="font-semibold text-zinc-700 truncate" title={org.email || ''}>{org.email || '—'}</p>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">Phone</span>
+                      <span className="text-zinc-400 text-[10px] uppercase font-bold tracking-wider">School Mobile</span>
                       <p className="font-semibold text-zinc-700 truncate">{org.phone || '—'}</p>
                     </div>
                     <div className="space-y-1">

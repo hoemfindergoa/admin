@@ -2,7 +2,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { getOrganizationById, updateOrganization } from "../../actions"
+import { FranchiseSetupFields } from "@/components/franchise-setup-fields"
+import { FranchiseKitCostFields } from "@/components/franchise-kit-cost-fields"
+import { FranchiseFeePaymentsSection } from "@/components/franchise-fee-payments-section"
+import { FranchiseCommercialFields } from "@/components/franchise-commercial-fields"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 
@@ -74,21 +79,30 @@ export default async function EditOrganizationPage({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Official Email</Label>
+                <Label htmlFor="email">School Email ID</Label>
                 <Input type="email" id="email" name="email" defaultValue={org.email || ''} />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="phone">Official Phone</Label>
+                <Label htmlFor="phone">School Mobile Number</Label>
                 <Input type="tel" id="phone" name="phone" defaultValue={org.phone || ''} />
               </div>
 
               <div className="space-y-2 col-span-2">
-                <Label htmlFor="address">Address</Label>
-                <Input id="address" name="address" defaultValue={org.address || ''} />
+                <Label htmlFor="address">School Address</Label>
+                <Textarea id="address" name="address" defaultValue={org.address || ''} rows={3} />
               </div>
 
             </div>
+
+            <FranchiseSetupFields idPrefix={`edit-route-${org.id}`} values={org} />
+            <FranchiseKitCostFields idPrefix={`edit-route-${org.id}`} values={org} />
+            <details className="rounded-xl border border-zinc-200 bg-white p-4">
+              <summary className="cursor-pointer text-sm font-semibold text-zinc-700">Additional commercial details</summary>
+              <div className="mt-4">
+                <FranchiseCommercialFields idPrefix={`edit-route-legacy-${org.id}`} values={org} />
+              </div>
+            </details>
 
             <div className="flex justify-end pt-6 gap-4">
               <Link href="/dashboard">
@@ -101,6 +115,9 @@ export default async function EditOrganizationPage({
               </Button>
             </div>
           </form>
+          <div className="mt-6">
+            <FranchiseFeePaymentsSection orgId={orgId} open />
+          </div>
         </CardContent>
       </Card>
     </div>

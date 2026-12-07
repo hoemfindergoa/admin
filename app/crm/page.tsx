@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
-import { getCrmAccess } from '@/utils/crm-access'
+import { ensureStandaloneCrmWorkspace, getCrmAccess } from '@/utils/crm-access'
 import { ArrowRight, BarChart3, Building2, ChevronRight } from 'lucide-react'
 
 export default async function CrmIndexPage() {
@@ -12,14 +12,18 @@ export default async function CrmIndexPage() {
 
   const access = await getCrmAccess(user.id)
 
-  if (!access.canAccessCrm && !(access.isSuperAdmin && (access.ownedWorkspaces?.length ?? 0) > 0)) {
-    redirect('/dashboard')
-  }
-
   // Single workspace — go straight in
   if (access.crmWorkspaceId) {
     redirect(`/crm/${access.crmWorkspaceId}`)
   }
+
+  // CRM administrators can use CRM without creating a school franchise.
+  if (access.canCreateCrmWorkspace) {
+    const workspaceId = await ensureStandaloneCrmWorkspace(user.id)
+    redirect(`/crm/${workspaceId}`)
+  }
+
+  if (!access.canAccessCrm) redirect('/dashboard')
 
   const workspaces = access.ownedWorkspaces ?? []
   if (!workspaces.length) redirect('/dashboard')

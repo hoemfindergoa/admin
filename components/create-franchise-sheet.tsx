@@ -24,7 +24,7 @@ import {
   SheetClose,
 } from '@/components/ui/sheet'
 import { createOrganization } from '@/app/dashboard/actions'
-import { FranchiseCommercialFields } from '@/components/franchise-commercial-fields'
+import { FranchiseSetupFields } from '@/components/franchise-setup-fields'
 import { toast } from 'sonner'
 
 interface CreateFranchiseSheetProps {
@@ -40,6 +40,7 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
 
   const [affiliationMode, setAffiliationMode] = useState<'select' | 'custom'>('select')
   const [affiliationValue, setAffiliationValue] = useState('')
+  const [setupResetKey, setSetupResetKey] = useState(0)
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -54,11 +55,12 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
     startTransition(async () => {
       try {
         await createOrganization(formData)
-        toast.success('Franchise created successfully.')
+        toast.success('Franchise created. Add payments and school details in franchise settings.')
         setOpen(false)
         formRef.current?.reset()
         setAffiliationValue('')
         setAffiliationMode('select')
+        setSetupResetKey((current) => current + 1)
         router.refresh()
       } catch (err: any) {
         toast.error(err?.message ?? 'Could not create franchise.')
@@ -222,43 +224,7 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="sf-email" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Official Email</Label>
-              <Input
-                type="email"
-                id="sf-email"
-                name="email"
-                placeholder="contact@branch.com"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="sf-phone" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Official Phone</Label>
-              <Input
-                type="tel"
-                id="sf-phone"
-                name="phone"
-                placeholder="+91 98765 43210"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="sf-address" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Address</Label>
-            <Input
-              id="sf-address"
-              name="address"
-              placeholder="123 School Ave, City, State"
-              disabled={isPending}
-              className="h-10"
-            />
-          </div>
-
-          <FranchiseCommercialFields idPrefix="sf" disabled={isPending} />
+          <FranchiseSetupFields key={setupResetKey} idPrefix="sf" disabled={isPending} requirePartner />
 
           {error && (
             <p className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 font-medium">

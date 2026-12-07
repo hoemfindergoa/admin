@@ -96,12 +96,18 @@ const dataScopes: Record<CrmDataScope, string[]> = {
 }
 
 const getCachedCrmWorkspaceData = unstable_cache(
-  async (crmWorkspaceId: string, scope: CrmDataScope) => {
+  async (crmWorkspaceId: string, scope: CrmDataScope, viewerUserId: string, canViewTeamLeads: boolean) => {
     const requested = new Set(dataScopes[scope] ?? dataScopes.overview)
     const empty = { data: [] as any[], error: null }
     const admin = createAdminClient()
+    let leadsQuery: PromiseLike<any> = Promise.resolve(empty)
+    if (requested.has('leads')) {
+      let query = admin.from('crm_leads').select('*').eq('crm_workspace_id', crmWorkspaceId)
+      if (!canViewTeamLeads) query = query.eq('owner_user_id', viewerUserId)
+      leadsQuery = query.order('updated_at', { ascending: false })
+    }
     const [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules] = await Promise.all([
-      requested.has('leads') ? admin.from('crm_leads').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
+      leadsQuery,
       requested.has('accounts') ? admin.from('crm_accounts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
       requested.has('contacts') ? admin.from('crm_contacts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
       requested.has('deals') ? admin.from('crm_deals').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
@@ -126,13 +132,14 @@ const getCachedCrmWorkspaceData = unstable_cache(
       rules: rules.data ?? [],
     }
   },
-  ['crm-workspace-data-v1'],
+  ['crm-workspace-data-v2'],
   { revalidate: 30, tags: ['crm-workspace-data'] },
 )
 
 export async function getCrmData(workspaceId: string, scope: CrmDataScope = 'overview') {
   const { user, access } = await requireCrmAccess(workspaceId)
-  const rows = await getCachedCrmWorkspaceData(access.crmWorkspaceId, scope)
+  const canViewTeamLeads = isManager(access)
+  const rows = await getCachedCrmWorkspaceData(access.crmWorkspaceId, scope, user.id, canViewTeamLeads)
   // Members only receive records explicitly assigned to them. Unassigned leads
   // stay in the manager's queue and must not leak through server actions.
   const privateRows = (rows: any[]) => isManager(access) ? rows : rows.filter((row) => row.owner_user_id === user.id)

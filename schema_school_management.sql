@@ -1,6 +1,76 @@
 -- Run this in the Supabase SQL Editor to enable school setup, students, separate teacher and parent accounts, and parent messaging.
 create extension if not exists "uuid-ossp";
 
+alter table public.organizations add column if not exists franchise_brand text;
+alter table public.organizations add column if not exists model text;
+alter table public.organizations add column if not exists city text;
+alter table public.organizations add column if not exists state text;
+alter table public.organizations add column if not exists authorization_code text;
+alter table public.organizations add column if not exists franchise_month text;
+alter table public.organizations add column if not exists franchise_year integer;
+alter table public.organizations add column if not exists closure_by text;
+alter table public.organizations add column if not exists client_name text;
+alter table public.organizations add column if not exists client_number text;
+alter table public.organizations add column if not exists franchise_fee numeric(12,2);
+alter table public.organizations add column if not exists gst numeric(12,2);
+alter table public.organizations add column if not exists total_franchise_fee numeric(12,2);
+alter table public.organizations add column if not exists amount_received numeric(12,2);
+alter table public.organizations add column if not exists confirmation text;
+alter table public.organizations add column if not exists payment_date date;
+alter table public.organizations add column if not exists transaction_details text;
+alter table public.organizations add column if not exists incentive_amount numeric(12,2);
+alter table public.organizations add column if not exists transaction_date date;
+alter table public.organizations add column if not exists manager_name text;
+alter table public.organizations add column if not exists manager_amount numeric(12,2);
+alter table public.organizations add column if not exists status text not null default 'WORK_IN_PROGRESS';
+alter table public.organizations add column if not exists gst_number text;
+alter table public.organizations add column if not exists franchise_partners jsonb not null default '[]'::jsonb;
+alter table public.organizations add column if not exists kit_cost_play_group numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_nursery numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_lower_kindergarten numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_upper_kindergarten numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_grade_1_to_5 numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_grade_6_to_8 numeric(12,2);
+alter table public.organizations add column if not exists kit_cost_grade_9_to_12 numeric(12,2);
+alter table public.organizations drop constraint if exists organizations_status_check;
+alter table public.organizations add constraint organizations_status_check
+  check (status in ('WORK_IN_PROGRESS', 'OPERATIONAL', 'CLOSED', 'HOLD'));
+
+create table if not exists public.franchise_fee_payments (
+  id uuid primary key default uuid_generate_v4(),
+  org_id uuid not null references public.organizations(id) on delete cascade,
+  payment_date date not null,
+  amount numeric(12,2) not null check (amount > 0),
+  payment_mode text not null check (payment_mode in ('CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'CARD', 'OTHER')),
+  transaction_id text,
+  bank_account text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default timezone('utc'::text, now())
+);
+create index if not exists franchise_fee_payments_org_date_idx on public.franchise_fee_payments (org_id, payment_date desc);
+update public.organizations o
+set franchise_partners = jsonb_build_array(jsonb_build_object('name', o.client_name, 'number', o.client_number, 'email', null))
+where o.franchise_partners = '[]'::jsonb and nullif(btrim(o.client_name), '') is not null;
+insert into public.franchise_fee_payments (org_id, payment_date, amount, payment_mode, transaction_id)
+select o.id, coalesce(o.payment_date, o.transaction_date, o.created_at::date), o.amount_received, 'OTHER', nullif(btrim(o.transaction_details), '')
+from public.organizations o
+where coalesce(o.amount_received, 0) > 0
+  and not exists (
+    select 1 from public.franchise_fee_payments p
+    where p.org_id = o.id
+      and p.payment_date = coalesce(o.payment_date, o.transaction_date, o.created_at::date)
+      and p.amount = o.amount_received
+      and p.payment_mode = 'OTHER'
+      and p.created_by is null
+  );
+alter table public.franchise_fee_payments enable row level security;
+grant select, insert, update, delete on public.franchise_fee_payments to authenticated;
+drop policy if exists "Franchise owners manage their fee payments" on public.franchise_fee_payments;
+create policy "Franchise owners manage their fee payments"
+on public.franchise_fee_payments for all to authenticated
+using (exists (select 1 from public.organizations o where o.id = org_id and o.owner_id = auth.uid()))
+with check (exists (select 1 from public.organizations o where o.id = org_id and o.owner_id = auth.uid()));
+
 create table if not exists public.school_classes (
   id uuid primary key default uuid_generate_v4(),
   org_id uuid not null references public.organizations(id) on delete cascade,
@@ -563,10 +633,35 @@ grant update (full_name, avatar_url) on public.profiles to authenticated;
 
 create table if not exists public.crm_workspaces (
   id uuid primary key default uuid_generate_v4(),
-  owner_user_id uuid not null unique references auth.users(id) on delete cascade,
+  owner_user_id uuid not null references auth.users(id) on delete cascade,
+  organization_id uuid references public.organizations(id) on delete set null,
+  is_standalone boolean not null default false,
   name text not null default 'Sales CRM',
   created_at timestamptz not null default timezone('utc'::text, now())
 );
+alter table public.crm_workspaces add column if not exists organization_id uuid references public.organizations(id) on delete set null;
+alter table public.crm_workspaces add column if not exists is_standalone boolean not null default false;
+alter table public.crm_workspaces alter column organization_id drop not null;
+alter table public.crm_workspaces drop constraint if exists crm_workspaces_owner_user_id_key;
+do $$
+declare fk record;
+begin
+  for fk in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.crm_workspaces'::regclass
+      and confrelid = 'public.organizations'::regclass
+      and contype = 'f'
+  loop
+    execute format('alter table public.crm_workspaces drop constraint %I', fk.conname);
+  end loop;
+end;
+$$;
+alter table public.crm_workspaces
+  add constraint crm_workspaces_organization_id_fkey
+  foreign key (organization_id) references public.organizations(id) on delete set null;
+create unique index if not exists crm_workspaces_standalone_owner_unique
+  on public.crm_workspaces (owner_user_id) where is_standalone;
 alter table public.crm_workspaces enable row level security;
 revoke all on public.crm_workspaces from anon, authenticated;
 
@@ -809,13 +904,13 @@ create trigger crm_notes_workspace_relations before insert or update of crm_work
 create or replace function public.current_crm_workspace_id()
 returns uuid language sql stable security definer set search_path = public as $$
   select coalesce(
-    (select w.id from public.crm_workspaces w join public.profiles p on p.id = w.owner_user_id and p.role = 'SUPER_ADMIN' where w.owner_user_id = auth.uid() limit 1),
+    (select w.id from public.crm_workspaces w join public.profiles p on p.id = w.owner_user_id and p.role in ('SUPER_ADMIN', 'FRANCHISE_ADMIN') where w.owner_user_id = auth.uid() order by w.is_standalone desc, w.created_at limit 1),
     (select cu.crm_workspace_id from public.crm_users cu where cu.user_id = auth.uid() and cu.status = 'ACTIVE' and cu.crm_workspace_id is not null limit 1)
   );
 $$;
 create or replace function public.is_crm_super_admin()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.crm_workspaces w join public.profiles p on p.id = w.owner_user_id where w.owner_user_id = auth.uid() and p.role = 'SUPER_ADMIN');
+  select exists (select 1 from public.crm_workspaces w join public.profiles p on p.id = w.owner_user_id where w.owner_user_id = auth.uid() and p.role in ('SUPER_ADMIN', 'FRANCHISE_ADMIN'));
 $$;
 create or replace function public.has_crm_access()
 returns boolean language sql stable security definer set search_path = public as $$
@@ -835,7 +930,7 @@ $$;
 create or replace function public.can_manage_crm_record(target_workspace_id uuid, target_owner_user_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select public.has_crm_access() and target_workspace_id = public.current_crm_workspace_id()
-    and (public.is_crm_manager() or target_owner_user_id is null or target_owner_user_id = auth.uid());
+    and (public.is_crm_manager() or target_owner_user_id = auth.uid());
 $$;
 create or replace function public.can_access_crm_note(target_parent_type text, target_parent_id uuid)
 returns boolean language plpgsql stable security definer set search_path = public as $$

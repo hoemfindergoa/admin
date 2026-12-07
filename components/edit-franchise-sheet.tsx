@@ -2,10 +2,11 @@
 
 import { useState, useTransition, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Settings, Loader2, Store } from 'lucide-react'
+import { Banknote, Building2, Loader2, Settings, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -20,10 +21,13 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  SheetFooter,
   SheetClose,
 } from '@/components/ui/sheet'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateOrganization, deleteOrganization } from '@/app/dashboard/actions'
+import { FranchiseSetupFields } from '@/components/franchise-setup-fields'
+import { FranchiseKitCostFields } from '@/components/franchise-kit-cost-fields'
+import { FranchiseFeePaymentsSection } from '@/components/franchise-fee-payments-section'
 import { FranchiseCommercialFields } from '@/components/franchise-commercial-fields'
 import { toast } from 'sonner'
 
@@ -39,6 +43,7 @@ interface Org {
   phone?: string | null
   address?: string | null
   logo_url?: string | null
+  status?: string | null
   franchise_month?: string | null
   franchise_year?: number | null
   payment_date?: string | null
@@ -47,6 +52,15 @@ interface Org {
   city?: string | null
   state?: string | null
   authorization_code?: string | null
+  gst_number?: string | null
+  franchise_partners?: unknown
+  kit_cost_play_group?: number | null
+  kit_cost_nursery?: number | null
+  kit_cost_lower_kindergarten?: number | null
+  kit_cost_upper_kindergarten?: number | null
+  kit_cost_grade_1_to_5?: number | null
+  kit_cost_grade_6_to_8?: number | null
+  kit_cost_grade_9_to_12?: number | null
   client_name?: string | null
   client_number?: string | null
   franchise_fee?: number | null
@@ -128,20 +142,35 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
         )}
       </SheetTrigger>
 
-      <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto bg-zinc-50 p-0 flex flex-col">
-        <SheetHeader className="p-6 bg-white border-b border-zinc-100 shrink-0">
-          <SheetTitle className="text-xl flex items-center gap-2">
-            <Store className="w-5 h-5 text-indigo-600" />
-            Edit Franchise Settings
-          </SheetTitle>
-          <SheetDescription>
-            Update the details for <span className="font-medium text-zinc-900">{org.name}</span>.
-          </SheetDescription>
+      <SheetContent side="right" className="flex h-full w-full flex-col overflow-hidden bg-slate-50 p-0 sm:max-w-2xl">
+        <SheetHeader className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 text-left sm:px-6">
+          <div className="flex items-center gap-3 pr-8">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700">
+              <Store className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <SheetTitle className="text-lg font-semibold tracking-tight text-slate-900">Franchise settings</SheetTitle>
+              <SheetDescription className="mt-0.5 truncate text-sm text-slate-500">Manage {org.name}, school details, and fee payments.</SheetDescription>
+            </div>
+          </div>
         </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="ef-name" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+        <Tabs defaultValue="details" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+            <TabsList aria-label="Franchise settings sections" className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+              <TabsTrigger value="details" className="min-h-10 gap-2 rounded-md text-sm font-medium text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm">
+                <Building2 className="h-4 w-4" /> Franchise details
+              </TabsTrigger>
+              <TabsTrigger value="payments" className="min-h-10 gap-2 rounded-md text-sm font-medium text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm">
+                <Banknote className="h-4 w-4" /> Fee payments
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent forceMount value="details" className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+            <form onSubmit={handleSubmit} className="space-y-4 p-4 pb-0 sm:p-6 sm:pb-0">
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+            <Label htmlFor="ef-name" className="text-sm font-medium text-slate-700">
               Franchise Name <span className="text-rose-500">*</span>
             </Label>
             <Input
@@ -154,8 +183,8 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             />
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="ef-franchise_brand" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+            <Label htmlFor="ef-franchise_brand" className="text-sm font-medium text-slate-700">
               Franchise Brand
             </Label>
             <Select name="franchise_brand" defaultValue={org.franchise_brand || undefined} disabled={isPending}>
@@ -170,13 +199,13 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             </Select>
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="ef-logo" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+            <Label htmlFor="ef-logo" className="text-sm font-medium text-slate-700">
               Franchise Logo
             </Label>
             {org.logo_url && (
               <div className="mb-3 mt-1">
-                <img src={org.logo_url} alt="Current logo" className="h-14 w-14 rounded-lg object-contain bg-zinc-50 border border-zinc-200 p-1 shadow-sm" />
+                <img src={org.logo_url} alt="Current logo" className="h-14 w-14 rounded-lg border border-slate-200 bg-slate-50 p-1 object-contain" />
               </div>
             )}
             <Input
@@ -187,13 +216,13 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
               disabled={isPending}
               className="cursor-pointer file:text-indigo-600 file:bg-indigo-50 file:rounded-md file:border-0 file:px-3 file:py-1 file:mr-3 h-11 py-2"
             />
-            <p className="text-[11px] text-zinc-500 font-medium mt-1">Upload a new image to replace the current logo.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Upload a new image to replace the current logo.</p>
             <input type="hidden" name="logo_url" value={org.logo_url || ''} />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label className="text-xs font-bold uppercase tracking-wider text-zinc-500">Affiliation / Board</Label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label className="text-sm font-medium text-slate-700">Affiliation / Board</Label>
               {affiliationMode === 'select' ? (
                 <Select 
                   name="affiliation" 
@@ -214,7 +243,7 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
                     <SelectItem value="CBSE">CBSE</SelectItem>
                     <SelectItem value="ICSE">ICSE</SelectItem>
                     <SelectItem value="State Board">State Board</SelectItem>
-                    <SelectItem value="custom" className="font-semibold text-indigo-600">
+                    <SelectItem value="custom" className="font-medium text-slate-700">
                       + Enter custom...
                     </SelectItem>
                   </SelectContent>
@@ -231,7 +260,7 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
                   <button 
                     type="button"
                     onClick={() => setAffiliationMode('select')}
-                    className="text-[10px] text-indigo-600 hover:underline font-medium uppercase tracking-wider text-left"
+                    className="text-xs font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline text-left"
                   >
                     Select from existing
                   </button>
@@ -239,8 +268,8 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
               )}
             </div>
             
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="ef-course_type" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Course Type</Label>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label htmlFor="ef-course_type" className="text-sm font-medium text-slate-700">Course Type</Label>
               <Select name="course_type" defaultValue={org.course_type || undefined} disabled={isPending}>
                 <SelectTrigger className="h-10">
                   <SelectValue placeholder="Select Course Type" />
@@ -256,9 +285,9 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="ef-session_start_date" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Session Start</Label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label htmlFor="ef-session_start_date" className="text-sm font-medium text-slate-700">Session Start</Label>
               <Input
                 type="date"
                 id="ef-session_start_date"
@@ -268,8 +297,8 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
                 className="h-10"
               />
             </div>
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="ef-session_end_date" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Session End</Label>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label htmlFor="ef-session_end_date" className="text-sm font-medium text-slate-700">Session End</Label>
               <Input
                 type="date"
                 id="ef-session_end_date"
@@ -281,9 +310,9 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="ef-email" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Official Email</Label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label htmlFor="ef-email" className="text-sm font-medium text-slate-700">School Email ID</Label>
               <Input
                 type="email"
                 id="ef-email"
@@ -294,8 +323,8 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
                 className="h-10"
               />
             </div>
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="ef-phone" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Official Phone</Label>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+              <Label htmlFor="ef-phone" className="text-sm font-medium text-slate-700">School Mobile Number</Label>
               <Input
                 type="tel"
                 id="ef-phone"
@@ -308,19 +337,27 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             </div>
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="ef-address" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Address</Label>
-            <Input
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+            <Label htmlFor="ef-address" className="text-sm font-medium text-slate-700">School Address</Label>
+            <Textarea
               id="ef-address"
               name="address"
               defaultValue={org.address ?? ''}
               placeholder="123 School Ave, City, State"
               disabled={isPending}
-              className="h-10"
+              rows={3}
+              className="min-h-24 resize-y"
             />
           </div>
 
-          <FranchiseCommercialFields idPrefix="ef" disabled={isPending} values={org} />
+          <FranchiseSetupFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
+          <FranchiseKitCostFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
+          <details className="rounded-xl border border-slate-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700 marker:text-slate-400">Legacy commercial fields</summary>
+            <div className="mt-4">
+              <FranchiseCommercialFields idPrefix={`ef-legacy-${org.id}`} disabled={isPending} values={org} />
+            </div>
+          </details>
 
           {error && (
             <p className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 font-medium">
@@ -328,7 +365,7 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
             </p>
           )}
 
-          <div className="pt-6 border-t border-zinc-100 flex gap-3 justify-between items-center pb-4">
+          <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/95 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
             <Button 
               type="button" 
               variant="ghost" 
@@ -344,13 +381,21 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
                   Cancel
                 </Button>
               </SheetClose>
-              <Button type="submit" disabled={isPending} className="h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm gap-2 font-semibold">
+              <Button type="submit" disabled={isPending} className="h-10 rounded-lg bg-slate-900 text-white shadow-sm hover:bg-slate-800 gap-2 font-medium">
                 {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
                 {isPending ? 'Saving…' : 'Save Changes'}
               </Button>
             </div>
           </div>
-        </form>
+            </form>
+          </TabsContent>
+
+          <TabsContent forceMount value="payments" className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
+            <div className="p-4 sm:p-6">
+              <FranchiseFeePaymentsSection orgId={org.id} open={open} />
+            </div>
+          </TabsContent>
+        </Tabs>
       </SheetContent>
     </Sheet>
   )

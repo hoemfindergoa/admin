@@ -1,27 +1,47 @@
 -- Sales CRM schema and tenant-isolation migration.
--- Apply schema.sql first because CRM workspaces are attached to organizations.
+-- CRM workspaces can exist independently of franchise organizations.
 
 create extension if not exists "uuid-ossp";
 
--- A workspace belongs to exactly one organization. The organization owner is its
--- CRM super admin; no user can create or access another organization's workspace.
 create table if not exists public.crm_workspaces (
   id uuid primary key default uuid_generate_v4(),
-  organization_id uuid not null unique references public.organizations(id) on delete cascade,
+  organization_id uuid references public.organizations(id) on delete set null,
   owner_user_id uuid not null references auth.users(id) on delete cascade,
+  is_standalone boolean not null default false,
   name text not null default 'Sales CRM',
   created_at timestamptz not null default timezone('utc'::text, now())
 );
-alter table public.crm_workspaces add column if not exists organization_id uuid references public.organizations(id) on delete cascade;
+alter table public.crm_workspaces add column if not exists organization_id uuid references public.organizations(id) on delete set null;
 alter table public.crm_workspaces add column if not exists owner_user_id uuid references auth.users(id) on delete cascade;
+alter table public.crm_workspaces add column if not exists is_standalone boolean not null default false;
 alter table public.crm_workspaces add column if not exists name text;
 alter table public.crm_workspaces add column if not exists created_at timestamptz not null default timezone('utc'::text, now());
+alter table public.crm_workspaces alter column organization_id drop not null;
 alter table public.crm_workspaces drop constraint if exists crm_workspaces_owner_user_id_key;
+alter table public.crm_workspaces drop constraint if exists crm_workspaces_organization_id_key;
+do $$
+declare fk record;
+begin
+  for fk in
+    select conname
+    from pg_constraint
+    where conrelid = 'public.crm_workspaces'::regclass
+      and confrelid = 'public.organizations'::regclass
+      and contype = 'f'
+  loop
+    execute format('alter table public.crm_workspaces drop constraint %I', fk.conname);
+  end loop;
+end;
+$$;
+alter table public.crm_workspaces add constraint crm_workspaces_organization_id_fkey
+  foreign key (organization_id) references public.organizations(id) on delete set null;
 create unique index if not exists crm_workspaces_organization_unique
   on public.crm_workspaces (organization_id) where organization_id is not null;
+create unique index if not exists crm_workspaces_standalone_owner_unique
+  on public.crm_workspaces (owner_user_id) where is_standalone;
 
--- Legacy workspaces are only connected automatically where an owner has exactly
--- one organization. Ambiguous records stay unassigned and are not exposed.
+-- Legacy franchise workspaces are connected automatically only where an owner
+-- has exactly one organization. Standalone CRM workspaces remain independent.
 with single_owner_org as (
   select owner_id, min(id::text)::uuid as organization_id
   from public.organizations
@@ -32,6 +52,7 @@ update public.crm_workspaces workspace
 set organization_id = candidate.organization_id
 from single_owner_org candidate
 where workspace.organization_id is null
+  and not workspace.is_standalone
   and workspace.owner_user_id = candidate.owner_id;
 
 create or replace function public.crm_validate_workspace_owner()
@@ -351,8 +372,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (
     select 1
     from public.crm_workspaces workspace
-    join public.organizations organization on organization.id = workspace.organization_id
-    where workspace.id = target_workspace_id and organization.owner_id = auth.uid()
+    where workspace.id = target_workspace_id and workspace.owner_user_id = auth.uid()
   ) or exists (
     select 1 from public.crm_users member
     where member.crm_workspace_id = target_workspace_id
@@ -366,8 +386,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (
     select 1
     from public.crm_workspaces workspace
-    join public.organizations organization on organization.id = workspace.organization_id
-    where workspace.id = target_workspace_id and organization.owner_id = auth.uid()
+    where workspace.id = target_workspace_id and workspace.owner_user_id = auth.uid()
   );
 $$;
 
@@ -569,29 +588,5 @@ grant execute on function public.crm_is_workspace_manager(uuid) to authenticated
 grant execute on function public.crm_can_manage_record(uuid, uuid) to authenticated;
 grant execute on function public.crm_can_access_note(uuid, text, uuid) to authenticated;
 
--- Auto-provision CRM workspaces for all new organizations
-create or replace function public.provision_crm_workspace_for_organization()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if not exists (
-    select 1 from public.crm_workspaces where organization_id = new.id
-  ) then
-    insert into public.crm_workspaces (organization_id, owner_user_id, name)
-    values (new.id, new.owner_id, new.name || ' CRM');
-  end if;
-  return new;
-end;
-$$;
-revoke all on function public.provision_crm_workspace_for_organization() from public;
 drop trigger if exists provision_crm_workspace_after_org_insert on public.organizations;
-create trigger provision_crm_workspace_after_org_insert
-after insert on public.organizations
-for each row execute function public.provision_crm_workspace_for_organization();
-
--- Backfill missing CRM workspaces for existing organizations
-insert into public.crm_workspaces (organization_id, owner_user_id, name)
-select id, owner_id, name || ' CRM'
-from public.organizations
-where not exists (
-  select 1 from public.crm_workspaces where crm_workspaces.organization_id = organizations.id
-) on conflict do nothing;
+drop function if exists public.provision_crm_workspace_for_organization();

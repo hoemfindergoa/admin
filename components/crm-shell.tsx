@@ -174,6 +174,7 @@ export function CrmShell({
     ...(isSuperAdmin ? [{ href: `${base}/automation`, label: 'Automation', icon: Settings2 }, { href: `${base}/team`, label: 'Team & access', icon: Users }] : []),
   ]
   const pageTitle = [...primaryLinks, ...insightLinks, ...manageLinks].find(({ href }) => href === base ? pathname === href : pathname.startsWith(href))?.label ?? 'CRM'
+  const isLeadsPage = pathname === `${base}/leads`
 
   return (
     <div className="drawer lg:drawer-open min-h-screen bg-base-200/50 text-base-content" data-theme="light">
@@ -183,16 +184,16 @@ export function CrmShell({
           <div className="flex-none lg:hidden">
             <label htmlFor={drawerId} className="btn btn-ghost btn-square drawer-button" aria-label="Open CRM navigation"><Menu className="h-5 w-5" /></label>
           </div>
-          <div className="flex min-w-0 items-center gap-3"><h1 className="truncate py-4 text-lg font-semibold">{pageTitle}</h1>{navigatingTo && <span role="status" aria-live="polite" className="badge badge-ghost gap-2 text-xs font-medium text-base-content/65"><span className="loading loading-spinner loading-xs" />Opening {navigatingTo}…</span>}</div>
+          <div className="flex min-w-0 items-center gap-3">{!isLeadsPage && <h1 className="truncate py-4 text-lg font-semibold">{pageTitle}</h1>}{navigatingTo && <span role="status" aria-live="polite" className="badge badge-ghost gap-2 text-xs font-medium text-base-content/65"><span className="loading loading-spinner loading-xs" />Opening {navigatingTo}…</span>}</div>
           <div className="ml-auto flex items-center gap-2">
             <Link href={`${base}/activities`} className="btn btn-ghost btn-square relative" aria-label="View activities and reminders">
               <Bell className="h-[18px] w-[18px]" />
               {activityCount > 0 && <span className="badge badge-error badge-xs absolute right-1 top-1" />}
             </Link>
-            <Link href={`${base}/leads?new=1`} className="btn btn-primary btn-sm gap-2"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Add lead</span><span className="sm:hidden">Lead</span></Link>
+            {!isLeadsPage && <Link href={`${base}/leads?new=1`} className="btn btn-primary btn-sm gap-2"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Add lead</span><span className="sm:hidden">Lead</span></Link>}
           </div>
         </header>
-        <main aria-busy={!!navigatingTo} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 pb-8 sm:px-6 sm:py-7 xl:px-8">{children}</main>
+        <main aria-busy={!!navigatingTo} className={`mx-auto w-full max-w-[1600px] flex-1 px-4 pb-8 xl:px-8 ${isLeadsPage ? 'py-2 sm:px-6 sm:py-3' : 'py-5 sm:px-6 sm:py-7'}`}>{children}</main>
       </div>
 
       {notice && <div role="status" aria-live="polite" className="alert alert-info fixed right-4 top-20 z-[90] w-[min(24rem,calc(100vw-2rem))] border border-info/20 bg-base-100 text-sm shadow-xl"><Bell className="h-4 w-4 shrink-0 text-info" /><span>{notice}</span><button type="button" className="btn btn-ghost btn-xs" onClick={() => setNotice('')}>Dismiss</button></div>}

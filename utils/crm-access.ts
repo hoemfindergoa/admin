@@ -45,6 +45,7 @@ export async function getCrmAccess(userId: string, workspaceId?: string | null) 
     return {
       isSuperAdmin,
       isCrmMember,
+      canCreateCrmWorkspace: isSuperAdminRole,
       canAccessCrm: canAccess,
       crmUser,
       crmWorkspaceId: canAccess ? workspaceId : null,
@@ -55,7 +56,7 @@ export async function getCrmAccess(userId: string, workspaceId?: string | null) 
   // No workspaceId provided — find all workspaces the user can access
   // For super admins: find all workspaces they own
   const { data: ownedWorkspaces } = isSuperAdminRole
-    ? await admin.from('crm_workspaces').select('id, name, organization_id').eq('owner_user_id', userId).order('created_at', { ascending: true })
+    ? await admin.from('crm_workspaces').select('id, name, organization_id, is_standalone').eq('owner_user_id', userId).order('is_standalone', { ascending: false }).order('created_at', { ascending: true })
     : { data: null }
 
   const isSuperAdmin = isSuperAdminRole && !!(ownedWorkspaces?.length)
@@ -86,6 +87,7 @@ export async function getCrmAccess(userId: string, workspaceId?: string | null) 
   return {
     isSuperAdmin,
     isCrmMember,
+    canCreateCrmWorkspace: isSuperAdminRole,
     canAccessCrm,
     crmUser: isSuperAdmin ? (crmUser ?? null) : crmUser,
     crmWorkspaceId,
@@ -93,4 +95,45 @@ export async function getCrmAccess(userId: string, workspaceId?: string | null) 
     // For super admins with multiple workspaces, expose them all for the picker
     ownedWorkspaces: isSuperAdmin ? (ownedWorkspaces ?? []) : [],
   }
+}
+
+export async function ensureStandaloneCrmWorkspace(userId: string) {
+  const admin = createAdminClient()
+  const { data: profile, error: profileError } = await admin
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle()
+  if (profileError) throw new Error(profileError.message)
+  if (!['SUPER_ADMIN', 'FRANCHISE_ADMIN'].includes(profile?.role ?? '')) {
+    throw new Error('Only CRM administrators can create a standalone CRM workspace.')
+  }
+
+  const { data: existing, error: existingError } = await admin
+    .from('crm_workspaces')
+    .select('id')
+    .eq('owner_user_id', userId)
+    .eq('is_standalone', true)
+    .maybeSingle()
+  if (existingError) throw new Error(existingError.message)
+  if (existing) return existing.id as string
+
+  const { data: created, error: createError } = await admin
+    .from('crm_workspaces')
+    .insert({ owner_user_id: userId, organization_id: null, is_standalone: true, name: 'Sales CRM' })
+    .select('id')
+    .single()
+  if (!createError && created) return created.id as string
+
+  // A concurrent first visit may create the workspace between our read and insert.
+  if (createError?.code === '23505') {
+    const { data: concurrentWorkspace, error: retryError } = await admin
+      .from('crm_workspaces')
+      .select('id')
+      .eq('owner_user_id', userId)
+      .eq('is_standalone', true)
+      .maybeSingle()
+    if (!retryError && concurrentWorkspace) return concurrentWorkspace.id as string
+  }
+  throw new Error(createError?.message ?? 'Could not create a standalone CRM workspace.')
 }
