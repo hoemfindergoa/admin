@@ -996,7 +996,7 @@ export function LeadsPage({
                         className="flex min-h-8 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-default disabled:opacity-80"
                       >
                         <span className="truncate">
-                          {lead.owner_user_id === access.userId ? 'You' : lead.owner_user_id ? members?.find(m => m.user_id === lead.owner_user_id)?.name || 'Unknown' : 'Unassigned'}
+                          {lead.owner_user_id === access.userId ? 'You' : lead.owner_user_id ? members?.find(m => m.user_id === lead.owner_user_id)?.name || 'Unassigned' : 'Unassigned'}
                         </span>
                         {canAssignLeads && <ChevronDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />}
                       </DropdownMenuTrigger>

@@ -329,8 +329,28 @@ export async function updateCrmMemberRole(workspaceId: string, id: string, role:
 }
 
 export async function removeCrmMember(workspaceId: string, id: string) {
-  const { access, admin } = await requireCrmAccess(workspaceId, true)
+  const { user, access, admin } = await requireCrmAccess(workspaceId, true)
+  const { data: member, error: memberError } = await admin
+    .from('crm_users')
+    .select('id, user_id')
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .eq('id', id)
+    .maybeSingle()
+  if (memberError) throw new Error(memberError.message)
+  if (!member) throw new Error('CRM member not found.')
+
+  if (member.user_id) {
+    const { error: unassignError } = await admin
+      .from('crm_leads')
+      .update({ owner_user_id: null, updated_by: user.id, updated_by_email: user.email ?? null })
+      .eq('crm_workspace_id', access.crmWorkspaceId)
+      .eq('owner_user_id', member.user_id)
+    if (unassignError) throw new Error(`Could not unassign this member’s leads: ${unassignError.message}`)
+  }
+
   const { error } = await admin.from('crm_users').delete().eq('crm_workspace_id', access.crmWorkspaceId).eq('id', id)
   if (error) throw new Error(error.message)
   revalidatePath(`/crm/${workspaceId}/team`)
+  revalidatePath(`/crm/${workspaceId}/leads`)
+  revalidatePath(`/crm/${workspaceId}`)
 }

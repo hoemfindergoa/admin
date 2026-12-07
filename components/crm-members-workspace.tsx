@@ -27,8 +27,8 @@ export function CrmMembersWorkspace({ members, workspaceId }: { members: CrmMemb
   }
 
   function remove(member: CrmMember) {
-    if (!window.confirm(`Remove ${member.name} from the sales CRM?`)) return
-    startTransition(async () => { try { await removeCrmMember(workspaceId, member.id); const message = `${member.name} no longer has CRM access.`; setNotice(message); toast.success(message); router.refresh() } catch (cause) { const message = cause instanceof Error ? cause.message : 'Could not remove this CRM member.'; setError(message); toast.error(message) } })
+    if (!window.confirm(`Remove ${member.name} from the sales CRM? Leads assigned to them will become unassigned.`)) return
+    startTransition(async () => { try { await removeCrmMember(workspaceId, member.id); const message = `${member.name} was removed and their leads are now unassigned.`; setNotice(message); toast.success(message); router.refresh() } catch (cause) { const message = cause instanceof Error ? cause.message : 'Could not remove this CRM member.'; setError(message); toast.error(message) } })
   }
 
   return (

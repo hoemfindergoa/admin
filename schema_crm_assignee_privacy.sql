@@ -32,6 +32,22 @@ where member.crm_workspace_id = workspace.id
   and member.user_id is distinct from workspace.owner_user_id
   and member.role <> 'SALES_REP';
 
+-- Existing leads left behind by a previously removed teammate become unassigned.
+update public.crm_leads lead
+set owner_user_id = null
+from public.crm_workspaces workspace
+where lead.crm_workspace_id = workspace.id
+  and workspace.id = '263c59e1-2014-4014-85c1-6dcb31b6b4d3'::uuid
+  and lead.owner_user_id is not null
+  and lead.owner_user_id <> workspace.owner_user_id
+  and not exists (
+    select 1
+    from public.crm_users member
+    where member.crm_workspace_id = workspace.id
+      and member.user_id = lead.owner_user_id
+      and member.status = 'ACTIVE'
+  );
+
 drop policy if exists "CRM users manage sales leads" on public.crm_leads;
 create policy "CRM users manage sales leads" on public.crm_leads for all to authenticated
   using (public.crm_can_manage_record(crm_workspace_id, owner_user_id))
