@@ -116,7 +116,7 @@ alter table public.crm_leads add column if not exists owner_user_id uuid referen
 alter table public.crm_leads add column if not exists campaign_id uuid;
 alter table public.crm_leads drop constraint if exists crm_leads_status_check;
 alter table public.crm_leads add constraint crm_leads_status_check
-  check (status in ('NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST', 'CONVERTED'));
+  check (status in ('NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST', 'CONVERTED', 'DELETED'));
 
 create table if not exists public.crm_accounts (
   id uuid primary key default uuid_generate_v4(),

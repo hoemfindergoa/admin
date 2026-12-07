@@ -1,7 +1,7 @@
 'use client'
 
 import { useDeferredValue, useMemo, useRef, useState, useTransition } from 'react'
-import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, bulkAssignLeads, createLeadReminder } from './actions'
+import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, bulkAssignLeads, bulkArchiveLeads, createLeadReminder } from './actions'
 import {
   CRM_LEAD_TEMPLATE_COLUMNS,
   downloadEmptyLeadsExcelTemplate,
@@ -10,7 +10,7 @@ import {
 } from '@/utils/crm-leads-excel'
 import {
   Globe, Instagram, Facebook, Mail, Smartphone, Linkedin, Twitter,
-  Plus, Trash2, ChevronDown, MessageSquare, Clock, CheckCircle2,
+  Plus, Trash2, Archive, ChevronDown, MessageSquare, Clock, CheckCircle2,
   X, History, User, Send,
   TrendingUp, CalendarClock, UsersRound, Target, BellPlus, Search, ArrowUpRight,
   Download, FileSpreadsheet, Upload, AlertCircle
@@ -101,6 +101,7 @@ export function LeadsPage({
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [filterStatus, setFilterStatus] = useState('ALL')
+  const [filterOwner, setFilterOwner] = useState('ALL')
   const [showDeleted, setShowDeleted] = useState(false)
   const [page, setPage] = useState(1)
   const pageSize = 50
@@ -205,6 +206,22 @@ export function LeadsPage({
         setBulkAssignOwnerId('')
       } catch (cause) {
         toast.error(cause instanceof Error ? cause.message : 'Could not assign the selected leads.')
+      }
+    })
+  }
+
+  function handleBulkArchive() {
+    if (!selectedLeadIds.length || selectedLeadIds.length > 500) return
+    if (!confirm(`Archive ${selectedLeadIds.length} selected lead${selectedLeadIds.length === 1 ? '' : 's'}? You can still view them from the archive.`)) return
+    startTransition(async () => {
+      try {
+        const result = await bulkArchiveLeads(workspaceId, selectedLeadIds)
+        if (result.updatedCount) toast.success(`${result.updatedCount} lead${result.updatedCount === 1 ? '' : 's'} archived successfully.`)
+        else toast.info('Those leads are already archived.')
+        setSelectedLeadIds([])
+        setBulkAssignOwnerId('')
+      } catch (cause) {
+        toast.error(cause instanceof Error ? cause.message : 'Could not archive the selected leads.')
       }
     })
   }
@@ -379,19 +396,20 @@ export function LeadsPage({
   const filtered = useMemo(() => {
     const normalizedSearch = deferredSearch.trim().toLowerCase()
     return leads.filter(lead => {
-      if (showDeleted) return lead.status === 'DELETED'
-      if (lead.status === 'DELETED') return false
+      const matchesArchive = showDeleted ? lead.status === 'DELETED' : lead.status !== 'DELETED'
       const matchSearch = !normalizedSearch ||
         lead.company_name?.toLowerCase().includes(normalizedSearch) ||
         lead.contact_name?.toLowerCase().includes(normalizedSearch) ||
         lead.email?.toLowerCase().includes(normalizedSearch) ||
         lead.phone?.toLowerCase().includes(normalizedSearch) ||
         lead.notes?.toLowerCase().includes(normalizedSearch)
-      const matchStatus = filterStatus === 'ALL'
+      const matchStatus = showDeleted || filterStatus === 'ALL'
         || (filterStatus === 'UNASSIGNED' ? !lead.owner_user_id : lead.status === filterStatus)
-      return matchSearch && matchStatus
+      const matchOwner = filterOwner === 'ALL'
+        || (filterOwner === 'UNASSIGNED' ? !lead.owner_user_id : lead.owner_user_id === filterOwner)
+      return matchesArchive && matchSearch && matchStatus && matchOwner
     })
-  }, [leads, deferredSearch, filterStatus, showDeleted])
+  }, [leads, deferredSearch, filterStatus, filterOwner, showDeleted])
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleLeads = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
@@ -646,16 +664,36 @@ export function LeadsPage({
       {/* Search and pipeline filters */}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <div className="relative w-full sm:max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              aria-label="Search leads"
-              placeholder="Search company, contact, email or phone"
-              value={search}
-              onChange={e => { setSearch(e.target.value); setPage(1); setSelectedLeadIds([]) }}
-              className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                aria-label="Search leads"
+                placeholder="Search company, contact, email or phone"
+                value={search}
+                onChange={e => { setSearch(e.target.value); setPage(1); setSelectedLeadIds([]) }}
+                className="h-11 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+            {canAssignLeads && <div className="flex items-center gap-2">
+              <label htmlFor="lead-assignee-filter" className="sr-only">Filter leads by assigned user</label>
+              <select
+                id="lead-assignee-filter"
+                aria-label="Filter leads by assigned user"
+                className="select select-sm min-h-11 w-full border border-slate-200 bg-white sm:w-52"
+                value={filterOwner}
+                onChange={(event) => { setFilterOwner(event.target.value); setPage(1); setSelectedLeadIds([]) }}
+              >
+                <option value="ALL">All assignees</option>
+                <option value="UNASSIGNED">Unassigned</option>
+                {members?.filter((member) => Boolean(member.user_id)).map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {(member.name || member.email || 'Teammate')}{member.status === 'ACTIVE' ? '' : ' · inactive'}
+                  </option>
+                ))}
+              </select>
+            </div>}
           </div>
           <p className="px-1 text-xs text-slate-500 sm:text-right">
             <span className="font-semibold text-slate-800">{filtered.length}</span> result{filtered.length === 1 ? '' : 's'}
@@ -714,8 +752,12 @@ export function LeadsPage({
             {pending ? <span className="loading loading-spinner loading-xs" /> : <UsersRound className="h-4 w-4" />}
             Assign {selectedLeadIds.length}
           </button>
+          <button type="button" className="btn btn-error btn-outline btn-sm" onClick={handleBulkArchive} disabled={pending || selectedLeadIds.length > 500}>
+            {pending ? <span className="loading loading-spinner loading-xs" /> : <Archive className="h-4 w-4" />}
+            Archive {selectedLeadIds.length}
+          </button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSelectedLeadIds([]); setBulkAssignOwnerId('') }} disabled={pending}>Clear</button>
-          {selectedLeadIds.length > 500 && <p className="text-xs font-medium text-error sm:max-w-32">Assign up to 500 leads at a time.</p>}
+          {selectedLeadIds.length > 500 && <p className="text-xs font-medium text-error sm:max-w-32">Assign or archive up to 500 leads at a time.</p>}
         </div>}
       </section>}
 
@@ -726,9 +768,9 @@ export function LeadsPage({
             <span className="mb-4 grid h-12 w-12 place-items-center rounded-xl bg-slate-100 text-slate-500"><UsersRound className="h-5 w-5" /></span>
             <p className="text-sm font-semibold text-slate-900">{showDeleted ? 'Your archive is empty' : 'No matching leads'}</p>
             <p className="mt-1 max-w-sm text-sm leading-6 text-slate-500">
-              {search || filterStatus !== 'ALL' ? 'Try a different search or status filter.' : 'Add a lead to start building your pipeline.'}
+              {search || filterStatus !== 'ALL' || filterOwner !== 'ALL' ? 'Try a different search or filter.' : 'Add a lead to start building your pipeline.'}
             </p>
-            {!search && filterStatus === 'ALL' && !showDeleted && (
+            {!search && filterStatus === 'ALL' && filterOwner === 'ALL' && !showDeleted && (
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                 <button onClick={() => setShowForm(true)} className="btn btn-primary min-h-10 gap-2">
                   <Plus className="h-4 w-4" />
@@ -778,7 +820,7 @@ export function LeadsPage({
                   {/* Company + Contact */}
                   <div className="col-span-2 min-w-0 sm:col-span-1">
                     <div className="flex min-w-0 items-center gap-2">
-                      {canAssignLeads && <input
+                      {canAssignLeads && !showDeleted && <input
                         type="checkbox"
                         className="checkbox checkbox-sm checkbox-primary shrink-0"
                         checked={selectedLeadIds.includes(lead.id)}
@@ -932,15 +974,15 @@ export function LeadsPage({
 
                   {/* Actions */}
                   <div className="col-span-1 flex items-center justify-end">
-                    <button
-                      onClick={() => handleDelete(lead.id)}
+                    {lead.status !== 'DELETED' && <button
+                      onClick={(event) => { event.stopPropagation(); handleDelete(lead.id) }}
                       disabled={pending}
                       aria-label={`Archive ${lead.company_name}`}
                       className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500/50 disabled:opacity-50"
                       title="Archive lead"
                     >
                       <Trash2 className="h-4 w-4" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               )

@@ -366,6 +366,8 @@ export async function bulkImportLeads(
 
 // ─── Simple update lead status ───────────────────────────────────────────────
 export async function updateLeadStatus(workspaceId: string, leadId: string, status: string) {
+  if (!VALID_BULK_LEAD_STATUSES.includes(status)) throw new Error('Invalid lead status.')
+
   const { user, access, supabase, lead } = await requireLead(workspaceId, leadId)
 
   const { error } = await supabase.from('crm_leads')
@@ -373,7 +375,12 @@ export async function updateLeadStatus(workspaceId: string, leadId: string, stat
     .eq('crm_workspace_id', access.crmWorkspaceId)
     .eq('id', leadId)
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    if (status === 'RNR' && (error.code === '23514' || error.message.includes('crm_leads_status_check'))) {
+      throw new Error('The CRM database does not allow RNR yet. Run schema_crm_rnr_status.sql in Supabase, then retry.')
+    }
+    throw new Error(error.message)
+  }
   if (status !== lead.status && ['WON', 'CONVERTED'].includes(status)) {
     await recordCrmLeadPerformanceEvent(createAdminClient(), {
       workspaceId: access.crmWorkspaceId,
@@ -511,6 +518,52 @@ export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ow
   return { updatedCount: changedLeads.length }
 }
 
+export async function bulkArchiveLeads(workspaceId: string, leadIds: string[]) {
+  const uniqueLeadIds = [...new Set((leadIds ?? []).filter((id) => typeof id === 'string' && id.trim()))]
+  if (!uniqueLeadIds.length) throw new Error('Select at least one lead.')
+  if (uniqueLeadIds.length > 500) throw new Error('Archive up to 500 leads at a time.')
+
+  const supabase = createClient(await cookies())
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const access = await getCrmAccess(user.id, workspaceId)
+  if (!access.canAccessCrm || !isManager(access)) throw new Error('Only admins and sales managers can archive leads in bulk.')
+
+  const admin = createAdminClient()
+  const { data: requestedLeads, error: leadsError } = await admin
+    .from('crm_leads')
+    .select('id, status')
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', uniqueLeadIds)
+  if (leadsError) throw new Error(leadsError.message)
+  if ((requestedLeads ?? []).length !== uniqueLeadIds.length) throw new Error('Some selected leads are no longer available. Refresh and try again.')
+
+  const activeLeadIds = (requestedLeads ?? []).filter((lead: any) => lead.status !== 'DELETED').map((lead: any) => lead.id)
+  if (!activeLeadIds.length) {
+    revalidatePath(`/crm/${workspaceId}/leads`)
+    return { updatedCount: 0 }
+  }
+
+  const { data: updatedRows, error: updateError } = await supabase
+    .from('crm_leads')
+    .update({ status: 'DELETED', updated_by: user.id, updated_by_email: user.email ?? null })
+    .eq('crm_workspace_id', access.crmWorkspaceId)
+    .in('id', activeLeadIds)
+    .select('id')
+  if (updateError) {
+    if (updateError.code === '23514' || updateError.message.includes('crm_leads_status_check')) {
+      throw new Error('The CRM database does not allow archived leads yet. Run schema_crm_bulk_archive.sql in Supabase, then retry.')
+    }
+    throw new Error(updateError.message)
+  }
+  if ((updatedRows ?? []).length !== activeLeadIds.length) throw new Error('Some leads could not be archived. Refresh the list and try again.')
+
+  revalidatePath(`/crm/${workspaceId}`)
+  revalidatePath(`/crm/${workspaceId}/leads`)
+  revalidatePath(`/crm/${workspaceId}/performance`)
+  return { updatedCount: activeLeadIds.length }
+}
+
 // ─── Soft delete lead ───────────────────────────────────────────────────────
 export async function deleteLead(workspaceId: string, leadId: string) {
   const { user, access, supabase } = await requireLead(workspaceId, leadId)
@@ -520,7 +573,12 @@ export async function deleteLead(workspaceId: string, leadId: string) {
     .eq('crm_workspace_id', access.crmWorkspaceId)
     .eq('id', leadId)
 
-  if (error) throw new Error(error.message)
+  if (error) {
+    if (error.code === '23514' || error.message.includes('crm_leads_status_check')) {
+      throw new Error('The CRM database does not allow archived leads yet. Run schema_crm_bulk_archive.sql in Supabase, then retry.')
+    }
+    throw new Error(error.message)
+  }
   revalidatePath(`/crm/${workspaceId}/leads`)
 }
 

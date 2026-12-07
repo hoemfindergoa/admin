@@ -609,7 +609,7 @@ create table if not exists public.crm_leads (
 alter table public.crm_leads add column if not exists owner_user_id uuid references auth.users(id) on delete set null;
 alter table public.crm_leads add column if not exists campaign_id uuid;
 alter table public.crm_leads drop constraint if exists crm_leads_status_check;
-alter table public.crm_leads add constraint crm_leads_status_check check (status in ('NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST', 'CONVERTED'));
+alter table public.crm_leads add constraint crm_leads_status_check check (status in ('NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST', 'CONVERTED', 'DELETED'));
 
 alter table public.crm_users drop constraint if exists crm_users_role_check;
 alter table public.crm_users add constraint crm_users_role_check check (role in ('CRM_MEMBER', 'CRM_ADMIN', 'SALES_MANAGER', 'SALES_REP'));
