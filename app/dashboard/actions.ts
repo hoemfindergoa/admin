@@ -127,10 +127,6 @@ export async function createOrganization(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim()
   if (!name) throw new Error('Enter a franchise name.')
   const franchise_brand = formData.get('franchise_brand') as string
-  const affiliation = formData.get('affiliation') as string
-  const session_start_date = formData.get('session_start_date') as string
-  const session_end_date = formData.get('session_end_date') as string
-  const course_type = formData.get('course_type') as string
   const email = String(formData.get('email') ?? '').trim() || null
   const phone = String(formData.get('phone') ?? '').trim() || null
   const address = String(formData.get('address') ?? '').trim() || null
@@ -174,10 +170,6 @@ export async function createOrganization(formData: FormData) {
         owner_id: user.id,
         name,
         franchise_brand,
-        affiliation,
-        session_start_date,
-        session_end_date,
-        course_type,
         email,
         phone,
         address,

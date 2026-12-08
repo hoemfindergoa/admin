@@ -38,8 +38,6 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
   const [error, setError] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
 
-  const [affiliationMode, setAffiliationMode] = useState<'select' | 'custom'>('select')
-  const [affiliationValue, setAffiliationValue] = useState('')
   const [setupResetKey, setSetupResetKey] = useState(0)
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -47,19 +45,12 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
     setError(null)
     const formData = new FormData(e.currentTarget)
 
-    // Ensure affiliation is properly set
-    if (affiliationMode === 'custom') {
-      formData.set('affiliation', affiliationValue)
-    }
-
     startTransition(async () => {
       try {
         await createOrganization(formData)
         toast.success('Franchise created. Add payments and school details in franchise settings.')
         setOpen(false)
         formRef.current?.reset()
-        setAffiliationValue('')
-        setAffiliationMode('select')
         setSetupResetKey((current) => current + 1)
         router.refresh()
       } catch (err: any) {
@@ -135,93 +126,6 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
               className="cursor-pointer file:text-indigo-600 file:bg-indigo-50 file:rounded-md file:border-0 file:px-3 file:py-1 file:mr-3 h-11 py-2"
             />
             <p className="text-[11px] text-zinc-500 font-medium mt-1">Upload a square image (PNG/JPG) for best results.</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label className="text-xs font-bold uppercase tracking-wider text-zinc-500">Affiliation / Board</Label>
-              {affiliationMode === 'select' ? (
-                <Select 
-                  name="affiliation" 
-                  disabled={isPending}
-                  onValueChange={(val) => {
-                    if (val === 'custom') {
-                      setAffiliationMode('custom')
-                    } else {
-                      setAffiliationValue(val)
-                    }
-                  }}
-                >
-                  <SelectTrigger className="h-10">
-                    <SelectValue placeholder="Select Affiliation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="CBSE">CBSE</SelectItem>
-                    <SelectItem value="ICSE">ICSE</SelectItem>
-                    <SelectItem value="State Board">State Board</SelectItem>
-                    <SelectItem value="custom" className="font-semibold text-indigo-600">
-                      + Enter custom...
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  <Input
-                    placeholder="Enter custom affiliation..."
-                    value={affiliationValue}
-                    onChange={(e) => setAffiliationValue(e.target.value)}
-                    disabled={isPending}
-                    className="h-10"
-                  />
-                  <button 
-                    type="button"
-                    onClick={() => setAffiliationMode('select')}
-                    className="text-[10px] text-indigo-600 hover:underline font-medium uppercase tracking-wider text-left"
-                  >
-                    Select from existing
-                  </button>
-                </div>
-              )}
-            </div>
-            
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="sf-course_type" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Course Type</Label>
-              <Select name="course_type" disabled={isPending}>
-                <SelectTrigger className="h-10">
-                  <SelectValue placeholder="Select Course Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Pre Primary">Pre Primary</SelectItem>
-                  <SelectItem value="Primary">Primary</SelectItem>
-                  <SelectItem value="Middle School">Middle School</SelectItem>
-                  <SelectItem value="Secondary School">Secondary School</SelectItem>
-                  <SelectItem value="Senior Secondary School">Senior Secondary School</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="sf-session_start_date" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Session Start</Label>
-              <Input
-                type="date"
-                id="sf-session_start_date"
-                name="session_start_date"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-              <Label htmlFor="sf-session_end_date" className="text-xs font-bold uppercase tracking-wider text-zinc-500">Session End</Label>
-              <Input
-                type="date"
-                id="sf-session_end_date"
-                name="session_end_date"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
           </div>
 
           <FranchiseSetupFields key={setupResetKey} idPrefix="sf" disabled={isPending} requirePartner />
