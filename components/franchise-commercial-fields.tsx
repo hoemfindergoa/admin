@@ -1,55 +1,70 @@
 'use client'
 
+import { useState } from 'react'
+import { IndianRupee } from 'lucide-react'
+import { schoolForm, SchoolFormSection } from '@/components/school-form'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-
-const fields = [
-  { name: 'franchise_month', label: 'Month', type: 'text', placeholder: 'e.g. April' },
-  { name: 'franchise_year', label: 'Year', type: 'number', placeholder: 'e.g. 2026' },
-  { name: 'closure_by', label: 'Closure By', type: 'text' },
-  { name: 'franchise_fee', label: 'Franchise Fee', type: 'number', step: '0.01', min: '0' },
-  { name: 'gst', label: 'GST amount (legacy)', type: 'number', step: '0.01', min: '0' },
-  { name: 'total_franchise_fee', label: 'Total Franchise Fee', type: 'number', step: '0.01', min: '0' },
-  { name: 'confirmation', label: 'Confirmation', type: 'text' },
-  { name: 'incentive_amount', label: 'Incentive Amount', type: 'number', step: '0.01', min: '0' },
-  { name: 'manager_name', label: 'Manager Name', type: 'text' },
-  { name: 'manager_amount', label: 'Manager Amount', type: 'number', step: '0.01', min: '0' },
-] as const
+import { cn } from '@/lib/utils'
+import { calculateFranchiseFee, FRANCHISE_GST_PERCENT } from '@/utils/franchise-fee'
 
 type FranchiseCommercialFieldsProps = {
-  values?: object
+  values?: { franchise_fee?: number | string | null; closure_by?: string | null }
   disabled?: boolean
   idPrefix: string
 }
 
+const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+
 export function FranchiseCommercialFields({ values, disabled, idPrefix }: FranchiseCommercialFieldsProps) {
+  const [fee, setFee] = useState(String(values?.franchise_fee ?? ''))
+  const amount = Number(fee)
+  const totals = calculateFranchiseFee(fee && Number.isFinite(amount) && amount >= 0 ? amount : null)
+  const feeId = `${idPrefix}-franchise_fee`
+
   return (
-    <section className="space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold tracking-tight text-slate-900">Additional commercial details</h3>
-        <p className="mt-1 text-xs leading-5 text-slate-500">Optional legacy fields retained for existing franchise records.</p>
+    <SchoolFormSection icon={IndianRupee} title="Franchise fee" tone="blue">
+      <div className={schoolForm.grid}>
+        <div className={schoolForm.field}>
+          <Label htmlFor={feeId} className={schoolForm.label}>Franchise fee before GST</Label>
+          <div className="relative">
+            <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-500">₹</span>
+            <Input
+              id={feeId}
+              name="franchise_fee"
+              type="number"
+              min="0"
+              step="0.01"
+              value={fee}
+              onChange={(event) => setFee(event.target.value)}
+              disabled={disabled}
+              placeholder="0.00"
+              className={cn(schoolForm.control, 'pl-7 tabular-nums')}
+            />
+          </div>
+        </div>
+        <div className={schoolForm.field}>
+          <Label htmlFor={`${idPrefix}-closure_by`} className={schoolForm.label}>Closure by</Label>
+          <Input
+            id={`${idPrefix}-closure_by`}
+            name="closure_by"
+            defaultValue={values?.closure_by ?? ''}
+            placeholder="Name"
+            disabled={disabled}
+            className={schoolForm.control}
+          />
+        </div>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {fields.map((field) => {
-          const id = `${idPrefix}-${field.name}`
-          const value = (values as Record<string, string | number | null | undefined> | undefined)?.[field.name]
-          return (
-            <div key={field.name} className="min-w-0 space-y-1.5">
-              <Label htmlFor={id} className="text-sm font-medium text-slate-700">{field.label}</Label>
-              <Input
-                id={id}
-                name={field.name}
-                type={field.type}
-                {...('step' in field ? { step: field.step, min: field.min } : {})}
-                placeholder={'placeholder' in field ? field.placeholder : undefined}
-                defaultValue={value == null ? '' : String(value)}
-                disabled={disabled}
-                className="h-10"
-              />
-            </div>
-          )
-        })}
-      </div>
-    </section>
+      <dl aria-live="polite" aria-atomic="true" className="grid gap-3 rounded-xl border border-blue-100 bg-blue-50/60 px-4 py-3 tabular-nums min-[400px]:grid-cols-2">
+        <div>
+          <dt className="text-xs text-slate-600">GST ({FRANCHISE_GST_PERCENT}%)</dt>
+          <dd className="mt-1 text-sm font-semibold wrap-anywhere text-slate-800">{totals.gst == null ? '—' : currency.format(totals.gst)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-600">Total including GST</dt>
+          <dd className="mt-1 text-sm font-semibold wrap-anywhere text-[#1556ad]">{totals.total_franchise_fee == null ? '—' : currency.format(totals.total_franchise_fee)}</dd>
+        </div>
+      </dl>
+    </SchoolFormSection>
   )
 }

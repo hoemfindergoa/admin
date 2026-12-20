@@ -34,7 +34,7 @@ alter table public.organizations add column if not exists kit_cost_grade_6_to_8 
 alter table public.organizations add column if not exists kit_cost_grade_9_to_12 numeric(12,2);
 alter table public.organizations drop constraint if exists organizations_status_check;
 alter table public.organizations add constraint organizations_status_check
-  check (status in ('WORK_IN_PROGRESS', 'OPERATIONAL', 'CLOSED', 'HOLD'));
+  check (status in ('SIGNUP', 'WORK_IN_PROGRESS', 'OPERATIONAL', 'CLOSED', 'HOLD'));
 
 create table if not exists public.franchise_fee_payments (
   id uuid primary key default uuid_generate_v4(),

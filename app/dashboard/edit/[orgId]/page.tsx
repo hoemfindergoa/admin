@@ -97,12 +97,7 @@ export default async function EditOrganizationPage({
 
             <FranchiseSetupFields idPrefix={`edit-route-${org.id}`} values={org} />
             <FranchiseKitCostFields idPrefix={`edit-route-${org.id}`} values={org} />
-            <details className="rounded-xl border border-zinc-200 bg-white p-4">
-              <summary className="cursor-pointer text-sm font-semibold text-zinc-700">Additional commercial details</summary>
-              <div className="mt-4">
-                <FranchiseCommercialFields idPrefix={`edit-route-legacy-${org.id}`} values={org} />
-              </div>
-            </details>
+            <FranchiseCommercialFields idPrefix={`edit-route-${org.id}`} values={org} />
 
             <div className="flex justify-end pt-6 gap-4">
               <Link href="/dashboard">

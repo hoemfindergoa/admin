@@ -19,7 +19,7 @@ create table if not exists public.organizations (
     franchise_year integer,
     payment_date date,
     model text,
-    status text not null default 'WORK_IN_PROGRESS' check (status in ('WORK_IN_PROGRESS', 'OPERATIONAL', 'CLOSED', 'HOLD')),
+    status text not null default 'WORK_IN_PROGRESS' check (status in ('SIGNUP', 'WORK_IN_PROGRESS', 'OPERATIONAL', 'CLOSED', 'HOLD')),
     closure_by text,
     city text,
     state text,

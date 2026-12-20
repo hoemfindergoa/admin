@@ -1,6 +1,6 @@
 'use client'
 
-import { useDeferredValue, useMemo, useRef, useState, useTransition } from 'react'
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { addLead, bulkImportLeads, updateLeadStatus, deleteLead, addLeadRemark, assignLead, bulkAssignLeads, bulkArchiveLeads, bulkUpdateLeadStatus, createLeadReminder } from './actions'
 import {
   CRM_LEAD_TEMPLATE_COLUMNS,
@@ -9,11 +9,11 @@ import {
   type BulkLeadRow,
 } from '@/utils/crm-leads-excel'
 import {
-  Globe, Instagram, Facebook, Mail, Smartphone, Linkedin, Twitter,
-  Plus, Trash2, Archive, ChevronDown, MessageSquare, Clock, CheckCircle2,
-  X, History, User, Send,
-  CalendarClock, UsersRound, BellPlus, Search, ArrowUpRight, Info,
-  Download, FileSpreadsheet, Upload, AlertCircle
+  Plus, Archive, ChevronDown, MessageSquare, CheckCircle2,
+  X, History, User,
+  CalendarClock, UsersRound, Search, ArrowUpRight, Info,
+  Download, FileSpreadsheet, Upload, AlertCircle,
+  Columns, LayoutGrid, List, MoreHorizontal
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -22,39 +22,32 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { LeadActions, LeadContacts } from './lead-cells'
+import { LeadDrawerPlaceholder } from '@/components/crm-skeleton'
+import { CrmMetricContent, LeadSource, compactStatusLabel, statusDotColors, statusLabel } from '@/components/crm-lead-display'
 
 const SOURCES = ['Website', 'Instagram', 'Facebook', 'LinkedIn', 'Twitter', 'Email', 'Phone', 'Referral', 'Walk-in', 'Other']
+const primaryAction = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#171717] px-4 text-sm font-medium text-white transition-colors hover:bg-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-50'
+const leadColumns = 'lg:grid-cols-[28px_minmax(165px,1.1fr)_minmax(185px,1.15fr)_minmax(195px,1.4fr)_112px_124px_116px_28px] lg:gap-2'
 const STATUSES = ['NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
 
-function statusLabel(status: string) {
-  return status === 'RNR' ? 'RNR · Not responding' : status.toLowerCase().replace('_', ' ')
-}
+const LeadDrawerDetails = lazy(() => import('./lead-drawer-details'))
 
-function displayLeadPhone(phone?: string | null) {
-  return (phone ?? '').replace(/^\s*p:\s*/i, '').trim()
+function FollowUpDate({ date }: { date?: string | null }) {
+  if (!date) return null
+  const due = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return null
+  const isDue = due.getTime() <= new Date().setHours(0, 0, 0, 0)
+  return (
+    <time dateTime={date} className={`mt-1 flex items-center gap-1 font-mono text-[10px] ${isDue ? 'text-amber-800' : 'text-neutral-500'}`}>
+      <CalendarClock className="size-3" />
+      Follow-up {due.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+    </time>
+  )
 }
-
-const statusColors: Record<string, string> = {
-  NEW: 'badge-info',
-  CONTACTED: 'badge-warning',
-  RNR: 'badge-error',
-  QUALIFIED: 'badge-success',
-  PROPOSAL: 'badge-secondary',
-  NEGOTIATION: 'badge-warning',
-  WON: 'badge-success',
-  LOST: 'badge-error',
-}
-
-const PRESET_REMARKS = [
-  { text: 'Follow-up taken - discussed details', label: 'Follow-up taken', color: 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100' },
-  { text: 'Call not picked / Unreachable', label: 'Call not picked', color: 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100' },
-  { text: 'No response to call/message', label: 'No response', color: 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100' },
-  { text: 'Busy - requested call back later', label: 'Call later', color: 'border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100' },
-  { text: 'WhatsApp message sent with details', label: 'WhatsApp sent', color: 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' },
-  { text: 'Interested - demo / meeting requested', label: 'Interested / demo', color: 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100' },
-  { text: 'Not interested / Not relevant now', label: 'Not interested', color: 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100' },
-]
 
 function formatTimeAgo(dateStr?: string | null) {
   if (!dateStr) return ''
@@ -69,17 +62,6 @@ function formatTimeAgo(dateStr?: string | null) {
   if (days === 1) return 'Yesterday'
   if (days < 7) return `${days}d ago`
   return new Date(dateStr).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-}
-
-function SourceIcon({ source }: { source?: string }) {
-  const s = (source ?? '').toLowerCase()
-  if (s.includes('instagram')) return <Instagram className="h-3.5 w-3.5 text-pink-500" />
-  if (s.includes('facebook')) return <Facebook className="h-3.5 w-3.5 text-blue-600" />
-  if (s.includes('linkedin')) return <Linkedin className="h-3.5 w-3.5 text-blue-700" />
-  if (s.includes('twitter')) return <Twitter className="h-3.5 w-3.5 text-sky-500" />
-  if (s.includes('email')) return <Mail className="h-3.5 w-3.5 text-amber-500" />
-  if (s.includes('phone')) return <Smartphone className="h-3.5 w-3.5 text-emerald-600" />
-  return <Globe className="h-3.5 w-3.5 text-blue-500" />
 }
 
 export function LeadsPage({
@@ -98,6 +80,16 @@ export function LeadsPage({
   access: any
 }) {
   const canAssignLeads = access.isSuperAdmin || ['SALES_MANAGER', 'CRM_ADMIN'].includes(access.role)
+  const campaignNames = useMemo(() => new Map<string, string>(
+    campaigns.map(({ id, name }) => [id, name] as const)
+  ), [campaigns])
+  const team = useMemo(() => {
+    const people = members.filter(member => member.user_id)
+    if (canAssignLeads && !people.some(member => member.user_id === access.userId)) {
+      return [{ user_id: access.userId, name: 'You', status: 'ACTIVE' }, ...people]
+    }
+    return people
+  }, [members, canAssignLeads, access.userId])
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -108,14 +100,16 @@ export function LeadsPage({
   const [filterOwner, setFilterOwner] = useState(canAssignLeads ? 'ALL' : access.userId)
   const [filterDue, setFilterDue] = useState(false)
   const [showDeleted, setShowDeleted] = useState(false)
+  const [viewMode, setViewMode] = useState<'table' | 'board'>('table')
   const [page, setPage] = useState(1)
   const pageSize = 50
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([])
   const [bulkAssignOwnerId, setBulkAssignOwnerId] = useState('')
   const [bulkLeadStatus, setBulkLeadStatus] = useState('')
 
-  // Remarks Modal State
-  const [activeRemarkLead, setActiveRemarkLead] = useState<any | null>(null)
+  // Use the refreshed lead after reassigning it from the drawer.
+  const [activeLeadId, setActiveLeadId] = useState<string | null>(null)
+  const activeRemarkLead = activeLeadId ? leads.find(lead => lead.id === activeLeadId) : null
   const [customRemark, setCustomRemark] = useState('')
   const [newStatus, setNewStatus] = useState('')
   const [remarkLoading, setRemarkLoading] = useState(false)
@@ -130,6 +124,24 @@ export function LeadsPage({
   const [bulkError, setBulkError] = useState('')
   const [bulkDefaultCampaign, setBulkDefaultCampaign] = useState<string>('')
   const [bulkUploading, setBulkUploading] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    function handleSearchShortcut(event: KeyboardEvent) {
+      if (showForm || bulkOpen || activeRemarkLead) return
+      const target = event.target as HTMLElement | null
+      const isTyping = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+      } else if (event.key === '/' && !isTyping) {
+        event.preventDefault()
+        searchInputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', handleSearchShortcut)
+    return () => window.removeEventListener('keydown', handleSearchShortcut)
+  }, [showForm, bulkOpen, activeRemarkLead])
 
   function resetBulkState() {
     setBulkRows([])
@@ -332,7 +344,7 @@ export function LeadsPage({
       setSuccess(text && statusChanged ? 'Note saved and lead status updated.' : text ? 'Note saved.' : 'Lead status updated.')
       toast.success(text && statusChanged ? 'Note saved and lead status updated.' : text ? 'Note saved.' : 'Lead status updated.')
       setCustomRemark('')
-      setActiveRemarkLead(null)
+      setActiveLeadId(null)
       setNewStatus('')
     } catch (err: any) {
       toast.error(err.message ?? 'Failed to save lead update.')
@@ -361,7 +373,7 @@ export function LeadsPage({
       setReminderError('')
       setSuccess('Reminder added to the assignee’s dashboard.')
       toast.success('Reminder added to the assignee’s dashboard.')
-      setActiveRemarkLead(null)
+      setActiveLeadId(null)
       form.reset()
     } catch (err: any) {
       toast.error(err.message ?? 'Could not create this reminder.')
@@ -390,37 +402,91 @@ export function LeadsPage({
   }
 
   function openLead(lead: any) {
-    setActiveRemarkLead(lead)
+    setActiveLeadId(lead.id)
     setNewStatus(lead.status)
     setCustomRemark('')
     setError('')
     setReminderError('')
   }
 
+  function openFromRow(event: React.MouseEvent<HTMLElement>, lead: any) {
+    const target = event.target as HTMLElement
+    if (!event.currentTarget.contains(target) || target.closest('button, a, input, [role="menuitem"]')) return
+    if (!window.getSelection()?.toString()) openLead(lead)
+  }
+
+  function assigneeName(ownerId?: string | null) {
+    if (!ownerId) return 'Unassigned'
+    if (ownerId === access.userId) return 'You'
+    const member = team.find(person => person.user_id === ownerId)
+    return member?.name || member?.email || 'Assigned'
+  }
+
+  function renderAssignee(lead: any) {
+    const name = assigneeName(lead.owner_user_id)
+    if (!canAssignLeads) return <span className="text-xs text-neutral-600">{name}</span>
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={pending}
+          aria-label={`Assignee for ${lead.company_name}, ${name}`}
+          className="flex h-7 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-[#EAEAEA] bg-white px-2 text-xs font-medium text-neutral-700 transition-colors hover:border-[#D4D4D4] disabled:opacity-60"
+        >
+          <span className="truncate" title={name}>{name}</span>
+          <ChevronDown className="size-3 shrink-0 text-neutral-400" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-h-72 w-52 overflow-y-auto rounded-lg border-[#EAEAEA] bg-white p-1">
+          {team.filter(member => member.status === 'ACTIVE').map(member => (
+            <DropdownMenuItem
+              key={member.user_id}
+              onSelect={() => handleAssignChange(lead.id, member.user_id)}
+              className="cursor-pointer rounded-md text-sm text-neutral-800 focus:bg-neutral-100"
+            >
+              <span className="truncate">{member.user_id === access.userId ? 'You' : member.name || member.email}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
+  const ownerLeads = useMemo(() => leads.filter(lead => {
+    if (!canAssignLeads) return lead.owner_user_id === access.userId
+    if (filterOwner === 'ALL') return true
+    return filterOwner === 'UNASSIGNED' ? !lead.owner_user_id : lead.owner_user_id === filterOwner
+  }), [leads, canAssignLeads, access.userId, filterOwner])
+
   const leadSummary = useMemo(() => {
     const counts: Record<string, number> = { ALL: 0 }
     let open = 0
     let due = 0
-    let fresh = 0
+    let assigned = 0
+    let unassigned = 0
     const today = new Date().setHours(0, 0, 0, 0)
-    for (const lead of leads) {
+    for (const lead of ownerLeads) {
+      if (lead.status === 'DELETED') continue
       counts[lead.status] = (counts[lead.status] ?? 0) + 1
-      if (lead.status !== 'DELETED') {
-        counts.ALL += 1
-        if (!lead.owner_user_id) counts.UNASSIGNED = (counts.UNASSIGNED ?? 0) + 1
-      }
+      counts.ALL = (counts.ALL ?? 0) + 1
+      if (lead.owner_user_id) assigned += 1
+      else unassigned += 1
       if (!['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)) {
         open += 1
         if (lead.next_follow_up && new Date(`${lead.next_follow_up}T00:00:00`).getTime() <= today) due += 1
       }
-      if (lead.status === 'NEW') fresh += 1
     }
-    return { counts, open, due, fresh }
-  }, [leads])
+    return { counts, open, due, assigned, unassigned }
+  }, [ownerLeads])
+  const assigneeSummaryLabel = !canAssignLeads
+    ? 'My leads'
+    : filterOwner === 'ALL'
+      ? 'All assignees'
+      : filterOwner === 'UNASSIGNED'
+        ? 'Unassigned leads'
+        : assigneeName(filterOwner)
   const filtered = useMemo(() => {
     const normalizedSearch = deferredSearch.trim().toLowerCase()
     const todayStart = new Date().setHours(0, 0, 0, 0)
-    return leads.filter(lead => {
+    return ownerLeads.filter(lead => {
       const matchesArchive = showDeleted ? lead.status === 'DELETED' : lead.status !== 'DELETED'
       const matchSearch = !normalizedSearch ||
         lead.company_name?.toLowerCase().includes(normalizedSearch) ||
@@ -430,22 +496,66 @@ export function LeadsPage({
         lead.notes?.toLowerCase().includes(normalizedSearch)
       const isPipelineLead = !['WON', 'LOST', 'DELETED', 'CONVERTED'].includes(lead.status)
       const matchStatus = showDeleted || filterStatus === 'ALL'
-        || (filterStatus === 'PIPELINE' ? isPipelineLead : filterStatus === 'UNASSIGNED' ? !lead.owner_user_id : lead.status === filterStatus)
-      const matchOwner = canAssignLeads
-        ? filterOwner === 'ALL' || (filterOwner === 'UNASSIGNED' ? !lead.owner_user_id : lead.owner_user_id === filterOwner)
-        : lead.owner_user_id === access.userId
+        || (filterStatus === 'PIPELINE' ? isPipelineLead : lead.status === filterStatus)
       const matchDue = !filterDue || (isPipelineLead && Boolean(lead.next_follow_up) && new Date(`${lead.next_follow_up}T00:00:00`).getTime() <= todayStart)
-      return matchesArchive && matchSearch && matchStatus && matchOwner && matchDue
+      return matchesArchive && matchSearch && matchStatus && matchDue
     })
-  }, [leads, deferredSearch, filterStatus, filterOwner, filterDue, showDeleted, canAssignLeads, access.userId])
+  }, [ownerLeads, deferredSearch, filterStatus, filterDue, showDeleted])
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(page, pageCount)
   const visibleLeads = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const openLeads = leadSummary.open
-  const newLeads = leadSummary.fresh
   const dueLeads = leadSummary.due
+  const boardStatuses = showDeleted ? ['DELETED']
+    : filterStatus === 'PIPELINE' || filterDue ? STATUSES.filter(status => !['WON', 'LOST'].includes(status))
+      : filterStatus === 'ALL' ? [...STATUSES, 'CONVERTED'] : [filterStatus]
+  const moreStages = ['NEGOTIATION', 'CONVERTED', 'LOST']
+  const moreLabel = filterDue ? 'Due follow-ups' : moreStages.includes(filterStatus) ? compactStatusLabel(filterStatus) : 'More'
+  const kpiCards = [
+    { label: 'Total Leads', value: leadSummary.counts.ALL, detail: `${leadSummary.assigned} assigned · ${leadSummary.unassigned} unassigned`, filter: 'ALL' as const, icon: UsersRound, accent: 'bg-blue-50 text-blue-700' },
+    { label: 'Pipeline', value: openLeads, detail: 'Active leads in progress', filter: 'PIPELINE' as const, icon: LayoutGrid, accent: 'bg-violet-50 text-violet-700' },
+    { label: 'Won', value: leadSummary.counts.WON ?? 0, detail: 'Successfully closed leads', filter: 'WON' as const, icon: CheckCircle2, accent: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Due Follow-ups', value: dueLeads, detail: 'Today or overdue', filter: 'DUE' as const, icon: CalendarClock, accent: 'bg-amber-50 text-amber-700' },
+  ]
+  const renderBoard = () => <div className="grid min-h-[360px] auto-cols-[270px] grid-flow-col gap-3 overflow-x-auto p-3">
+    {boardStatuses.map((status) => {
+      const statusLeads = filtered.filter((lead) => lead.status === status)
+      return <section key={status} aria-label={`${compactStatusLabel(status)} leads`} className="flex max-h-[calc(100dvh_-_26rem)] min-h-[320px] flex-col overflow-hidden rounded-xl border border-[#EAEAEA] bg-[#FAFAFA]">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-[#EAEAEA] bg-white px-3 py-2.5">
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#404040]"><span className={`h-1.5 w-1.5 rounded-full ${statusDotColors[status] ?? 'bg-neutral-400'}`} />{compactStatusLabel(status)}</span>
+          <span className="font-mono text-[11px] tabular-nums text-[#8A8A8A]">{statusLeads.length}</span>
+        </header>
+        <div className="flex-1 space-y-2 overflow-y-auto p-2">
+          {statusLeads.map((lead) => {
+            const { latest, all } = getLeadRemarks(lead)
+            const ownerName = assigneeName(lead.owner_user_id)
+            return <article key={lead.id} onClick={event => openFromRow(event, lead)} className="cursor-pointer rounded-lg border border-[#EAEAEA] bg-white p-3 transition-colors hover:border-[#D4D4D4]">
+              <div className="flex items-start gap-2">
+                {canAssignLeads && !showDeleted && <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-[#171717]" checked={selectedLeadIds.includes(lead.id)} onClick={(event) => event.stopPropagation()} onChange={() => toggleLeadSelection(lead.id)} aria-label={`Select ${lead.company_name}`} />}
+                <button type="button" onClick={() => openLead(lead)} className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4D4D4]">
+                  <span className="block truncate text-sm font-semibold tracking-tight text-[#171717]">{lead.company_name}</span>
+                  <span className="mt-0.5 block truncate text-xs text-[#737373]">{lead.contact_name}</span>
+                </button>
+                {lead.status !== 'DELETED' && <LeadActions company={lead.company_name} disabled={pending} onArchive={() => handleDelete(lead.id)} />}
+              </div>
+              <div className="mt-2"><LeadContacts email={lead.email} phone={lead.phone} /></div>
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F0F0F0] pt-2 text-[11px] text-[#8A8A8A]">
+                <LeadSource lead={lead} campaign={campaignNames.get(lead.campaign_id)} />
+                <span className="max-w-[50%] truncate text-neutral-600">{ownerName}</span>
+              </div>
+              {latest && <button type="button" onClick={() => openLead(lead)} className="mt-2 flex w-full items-center gap-1.5 border-t border-[#F0F0F0] pt-2 text-left text-[11px] text-[#737373] hover:text-[#171717]">
+                <MessageSquare className="h-3 w-3 shrink-0" /><span className="min-w-0 flex-1 truncate">{latest.body}</span>{all.length > 1 && <span className="font-mono tabular-nums">{all.length}</span>}
+              </button>}
+              <FollowUpDate date={lead.next_follow_up} />
+            </article>
+          })}
+          {statusLeads.length === 0 && <p className="px-2 py-6 text-center text-xs text-[#A3A3A3]">No leads</p>}
+        </div>
+      </section>
+    })}
+  </div>
 
-  function applySummaryFilter(filter: 'ALL' | 'PIPELINE' | 'NEW' | 'DUE') {
+  function applySummaryFilter(filter: string) {
     setShowDeleted(false)
     setPage(1)
     setSelectedLeadIds([])
@@ -459,57 +569,39 @@ export function LeadsPage({
   }
 
   return (
-    <div className="space-y-2 pb-5">
-      {/* Compact page navbar */}
-      <div className="flex min-h-[60px] flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <h1 className="mr-1 text-lg font-semibold tracking-tight text-slate-950">Leads</h1>
-          {[
-            { key: 'ALL' as const, label: 'All', value: leadSummary.counts.ALL, active: !showDeleted && filterStatus === 'ALL' && !filterDue },
-            { key: 'PIPELINE' as const, label: 'Pipeline', value: openLeads, active: !showDeleted && filterStatus === 'PIPELINE' },
-            { key: 'NEW' as const, label: 'New', value: newLeads, active: !showDeleted && filterStatus === 'NEW' && !filterDue },
-            { key: 'DUE' as const, label: 'Due', value: dueLeads, active: !showDeleted && filterDue },
-          ].map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              aria-pressed={item.active}
-              onClick={() => applySummaryFilter(item.key)}
-              className={`badge badge-md h-8 cursor-pointer gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors ${item.active ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
-            >
-              {item.label}: <span className={item.active ? 'text-white/75' : 'text-slate-400'}>{item.value}</span>
-            </button>
-          ))}
+    <div className="crm-leads min-h-full min-w-0 space-y-3 pb-20">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-[-0.035em] text-[#171717]">Leads</h1>
+          <p className="mt-1 max-w-[min(70vw,20rem)] truncate text-sm text-[#737373]" title={assigneeSummaryLabel}>{assigneeSummaryLabel}</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={showDeleted}
-            onClick={() => { setShowDeleted(!showDeleted); setFilterDue(false); setPage(1); setSelectedLeadIds([]) }}
-            className={`btn btn-outline btn-sm h-8 min-h-8 gap-1.5 px-2.5 ${showDeleted ? 'border-error/30 bg-error/5 text-error hover:bg-error/10' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
-          >
-            <History className="h-3.5 w-3.5" />
-            {showDeleted ? 'Hide archive' : 'Archive'}
-          </button>
-          {canAssignLeads && (
-            <button
-              type="button"
-              onClick={() => { resetBulkState(); setBulkOpen(true) }}
-              className="btn btn-outline btn-sm h-8 min-h-8 gap-1.5 border-slate-200 bg-white px-2.5 text-slate-600 hover:bg-slate-50"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Bulk upload
-            </button>
-          )}
-          <button
-            onClick={() => { setShowForm(!showForm); setError(''); setSuccess('') }}
-            className="btn btn-primary btn-sm h-8 min-h-8 gap-1.5 px-3"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add lead
-          </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#EAEAEA] bg-white p-0.5" role="group" aria-label="Lead display mode">
+            <button type="button" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${viewMode === 'table' ? 'bg-[#F5F5F5] text-[#171717]' : 'text-[#737373] hover:bg-[#FAFAFA]'}`}><List className="h-3.5 w-3.5" />Table</button>
+            <button type="button" aria-pressed={viewMode === 'board'} onClick={() => setViewMode('board')} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${viewMode === 'board' ? 'bg-[#F5F5F5] text-[#171717]' : 'text-[#737373] hover:bg-[#FAFAFA]'}`}><Columns className="h-3.5 w-3.5" />Board</button>
+          </div>
+          {canAssignLeads && <button type="button" onClick={() => { resetBulkState(); setBulkOpen(true) }} className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#EAEAEA] bg-white px-3 text-sm font-medium text-[#404040] transition-colors hover:border-[#D4D4D4] hover:bg-[#FAFAFA]"><Upload className="h-3.5 w-3.5" />Bulk upload</button>}
+          <button type="button" aria-pressed={showDeleted} onClick={() => { setShowDeleted((current) => !current); setFilterDue(false); setPage(1); setSelectedLeadIds([]) }} className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${showDeleted ? 'border-[#D4D4D4] bg-[#F5F5F5] text-[#171717]' : 'border-[#EAEAEA] bg-white text-[#404040] hover:border-[#D4D4D4]'}`}><History className="h-3.5 w-3.5" />{showDeleted ? 'Hide archive' : 'Archive'}</button>
+          <button type="button" onClick={() => { setShowForm(true); setError(''); setSuccess('') }} className={primaryAction}><Plus className="h-4 w-4" />Add lead</button>
         </div>
-      </div>
+      </header>
+
+      <section aria-label={`Lead KPIs for ${assigneeSummaryLabel}`} className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        {kpiCards.map(({ label, value, detail, filter, icon: Icon, accent }) => {
+          const active = !showDeleted && (filterDue ? filter === 'DUE' : filterStatus === filter)
+          return (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={active}
+              onClick={() => applySummaryFilter(filter)}
+              className="min-w-0 rounded-xl border border-[#EAEAEA] bg-white px-3 py-2.5 text-left transition-colors hover:border-[#D4D4D4] aria-pressed:border-neutral-400 sm:px-4"
+            >
+              <CrmMetricContent label={label} icon={Icon} accent={accent} value={value ?? 0} detail={detail} />
+            </button>
+          )
+        })}
+      </section>
 
       {/* Alerts */}
       {error && (
@@ -527,299 +619,293 @@ export function LeadsPage({
 
       {/* Add Lead Form */}
       {showForm && (
-        <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="border-b border-zinc-100 bg-zinc-50/50 px-6 py-4">
-            <h2 className="text-[15px] font-bold text-zinc-900">New Lead</h2>
-            <p className="text-[13px] text-zinc-500">Fill in the details below to add a new lead.</p>
-          </div>
-          <form onSubmit={handleAdd} className="p-6">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {/* Company Name */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Company / School Name <span className="text-red-500">*</span></label>
-                <input
-                  name="company_name"
-                  required
-                  placeholder="e.g. Sunshine Playschool"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* Contact Name */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Contact Person <span className="text-red-500">*</span></label>
-                <input
-                  name="contact_name"
-                  required
-                  placeholder="e.g. Priya Sharma"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* Email */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Email Address</label>
-                <input
-                  name="email"
-                  type="email"
-                  placeholder="contact@example.com"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* Phone */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Phone Number</label>
-                <input
-                  name="phone"
-                  type="tel"
-                  placeholder="+91 98765 43210"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* City / Location */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">City / Location</label>
-                <input
-                  name="city_location"
-                  type="text"
-                  placeholder="e.g. Mumbai"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* Investment Budget */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Investment Budget</label>
-                <input
-                  name="investment_budget"
-                  type="text"
-                  placeholder="e.g. 15-20 Lakhs"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                />
-              </div>
-
-              {/* Owns Property */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Do you own property?</label>
-                <select
-                  name="owns_property"
-                  defaultValue=""
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                >
-                  <option value="" disabled>Select...</option>
-                  <option value="Yes">Yes</option>
-                  <option value="No">No</option>
-                  <option value="Leased">Leased / Rented</option>
-                </select>
-              </div>
-
-              {/* Source */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Lead Source</label>
-                <select
-                  name="source"
-                  defaultValue="Website"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                >
-                  {SOURCES.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-
-              {/* Campaign */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-semibold text-zinc-700">Campaign (Optional)</label>
-                <select
-                  name="campaign_id"
-                  className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-                >
-                  <option value="">No Campaign</option>
-                  {campaigns?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              </div>
-
-              {/* Assign To */}
-              {(access.isSuperAdmin || ['SALES_MANAGER', 'CRM_ADMIN'].includes(access.role)) && (
+        <Dialog open={showForm} onOpenChange={setShowForm}>
+          <DialogContent className="crm-leads max-h-[92dvh] w-[calc(100%-2rem)] max-w-3xl gap-0 overflow-y-auto rounded-xl border-[#EAEAEA] bg-white p-0 shadow-xl">
+            <div className="border-b border-[#EAEAEA] px-6 py-5 pr-14">
+              <DialogTitle className="text-lg font-semibold tracking-tight text-[#171717]">Add lead</DialogTitle>
+              <DialogDescription className="mt-1 text-sm text-[#737373]">Fill in the details below to add a new lead.</DialogDescription>
+            </div>
+            <form onSubmit={handleAdd} className="px-6 pb-6 pt-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* Company Name */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-semibold text-zinc-700">Assign To</label>
+                  <label htmlFor="add-lead-company_name" className="text-[13px] font-medium text-neutral-700">Company / School Name <span className="text-red-500">*</span></label>
+                  <input
+                    id="add-lead-company_name"
+                    name="company_name"
+                    required
+                    placeholder="e.g. Sunshine Playschool"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* Contact Name */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-contact_name" className="text-[13px] font-medium text-neutral-700">Contact Person <span className="text-red-500">*</span></label>
+                  <input
+                    id="add-lead-contact_name"
+                    name="contact_name"
+                    required
+                    placeholder="e.g. Priya Sharma"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* Email */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-email" className="text-[13px] font-medium text-neutral-700">Email Address</label>
+                  <input
+                    id="add-lead-email"
+                    name="email"
+                    type="email"
+                    placeholder="contact@example.com"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* Phone */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-phone" className="text-[13px] font-medium text-neutral-700">Phone Number</label>
+                  <input
+                    id="add-lead-phone"
+                    name="phone"
+                    type="tel"
+                    placeholder="+91 98765 43210"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* City / Location */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-city_location" className="text-[13px] font-medium text-neutral-700">City / Location</label>
+                  <input
+                    id="add-lead-city_location"
+                    name="city_location"
+                    type="text"
+                    placeholder="e.g. Mumbai"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* Investment Budget */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-investment_budget" className="text-[13px] font-medium text-neutral-700">Investment Budget</label>
+                  <input
+                    id="add-lead-investment_budget"
+                    name="investment_budget"
+                    type="text"
+                    placeholder="e.g. 15-20 Lakhs"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4]"
+                  />
+                </div>
+
+                {/* Owns Property */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-owns_property" className="text-[13px] font-medium text-neutral-700">Do you own property?</label>
                   <select
-                    name="owner_user_id"
-                    defaultValue={access.userId}
-                    className="h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-[14px] text-zinc-900 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                    id="add-lead-owns_property"
+                    name="owns_property"
+                    defaultValue=""
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 transition-colors focus:border-[#D4D4D4]"
                   >
-                    <option value={access.userId}>Assign to Me</option>
-                    {members?.filter(m => m.status === 'ACTIVE' && m.user_id !== access.userId).map(m => (
-                      <option key={m.user_id} value={m.user_id}>{m.name || m.email}</option>
-                    ))}
+                    <option value="" disabled>Select...</option>
+                    <option value="Yes">Yes</option>
+                    <option value="No">No</option>
+                    <option value="Leased">Leased / Rented</option>
                   </select>
                 </div>
-              )}
 
-              {/* Initial Remarks / Notes */}
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
-                <label className="text-[13px] font-semibold text-zinc-700">Initial Remark / Notes</label>
-                <textarea
-                  name="notes"
-                  rows={2}
-                  placeholder="e.g. Call not picked, scheduled follow up tomorrow at 11 AM..."
-                  className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[14px] text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none"
-                />
+                {/* Source */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-source" className="text-[13px] font-medium text-neutral-700">Lead Source</label>
+                  <select
+                    id="add-lead-source"
+                    name="source"
+                    defaultValue="Website"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 transition-colors focus:border-[#D4D4D4]"
+                  >
+                    {SOURCES.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+
+                {/* Campaign */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="add-lead-campaign_id" className="text-[13px] font-medium text-neutral-700">Campaign (Optional)</label>
+                  <select
+                    id="add-lead-campaign_id"
+                    name="campaign_id"
+                    className="h-10 rounded-lg border border-[#EAEAEA] bg-white px-3 text-[14px] text-zinc-900 transition-colors focus:border-[#D4D4D4]"
+                  >
+                    <option value="">No Campaign</option>
+                    {campaigns?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                </div>
+
+                {/* Assign To */}
+                {canAssignLeads && (
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <label htmlFor="add-lead-owner_user_id" className="text-[13px] font-medium text-neutral-700">Assign To</label>
+                    <Select name="owner_user_id" defaultValue={access.userId}>
+                      <SelectTrigger id="add-lead-owner_user_id" className="h-10 border-[#EAEAEA] bg-white shadow-none">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="max-h-72 border-[#EAEAEA] bg-white text-neutral-800">
+                        <SelectItem value={access.userId}>Assign to me</SelectItem>
+                        {team.filter(member => member.status === 'ACTIVE' && member.user_id !== access.userId).map(member => (
+                          <SelectItem key={member.user_id} value={member.user_id}>{member.name || member.email}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Initial Remarks / Notes */}
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <label htmlFor="add-lead-notes" className="text-[13px] font-medium text-neutral-700">Initial Remark / Notes</label>
+                  <textarea
+                    id="add-lead-notes"
+                    name="notes"
+                    rows={2}
+                    placeholder="e.g. Call not picked, scheduled follow up tomorrow at 11 AM..."
+                    className="rounded-lg border border-[#EAEAEA] bg-white px-3 py-2.5 text-[14px] text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-[#D4D4D4] resize-none"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="mt-5 flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={pending}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-black px-6 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-60 transition-all active:scale-95 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
-              >
-                {pending ? 'Saving...' : 'Save Lead'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowForm(false)}
-                className="h-10 rounded-full border border-zinc-200 px-6 text-[14px] font-medium text-zinc-600 hover:bg-zinc-50 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
+              <div className="mt-5 flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={pending}
+                  className={primaryAction}
+                >
+                  {pending ? 'Saving...' : 'Save Lead'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="h-9 rounded-lg border border-[#EAEAEA] px-4 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
 
-      {/* Search and pipeline filters */}
-      <section className="rounded-xl border border-slate-200 bg-white p-2">
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-          <div className="relative w-full sm:w-56 sm:shrink-0">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              aria-label="Search leads"
-              placeholder="Search leads..."
-              value={search}
-              onChange={e => { setSearch(e.target.value); setPage(1); setSelectedLeadIds([]) }}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
+      <section aria-label="Lead filters" className="flex flex-wrap items-center gap-2 rounded-xl border border-[#EAEAEA] bg-white p-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 xl:min-w-[430px]">
+          <div className="relative min-w-[min(100%,200px)] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A8A8A]" />
+            <input ref={searchInputRef} type="search" aria-label="Search leads" aria-keyshortcuts="/ Control+k Meta+k" placeholder="Search leads..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); setSelectedLeadIds([]) }} className="h-9 w-full rounded-lg border border-[#EAEAEA] bg-white pl-9 pr-16 text-sm text-[#171717] placeholder:text-[#A3A3A3] outline-none transition-colors focus:border-[#D4D4D4]" />
+            <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-[#EAEAEA] bg-[#FAFAFA] px-1.5 py-0.5 font-mono text-[10px] text-[#737373]">⌘ K</kbd>
           </div>
-          <div className="flex w-full shrink-0 items-center gap-1 sm:w-auto">
-            {canAssignLeads ? (
-              <>
-                <label htmlFor="lead-assignee-filter" className="sr-only">Filter leads by assigned user</label>
-                <select
-                  id="lead-assignee-filter"
-                  aria-label="Filter leads by assigned user"
-                  className="select select-sm h-9 min-h-9 w-full border border-slate-200 bg-white text-sm sm:w-44"
-                  value={filterOwner}
-                  onChange={(event) => { setFilterOwner(event.target.value); setPage(1); setSelectedLeadIds([]) }}
-                >
-                  <option value="ALL">All assignees</option>
-                  <option value="UNASSIGNED">Unassigned</option>
-                  {members?.filter((member) => Boolean(member.user_id)).map((member) => (
-                    <option key={member.user_id} value={member.user_id}>
-                      {(member.name || member.email || 'Teammate')}{member.status === 'ACTIVE' ? '' : ' · inactive'}
-                    </option>
-                  ))}
-                </select>
-                <span className="group relative inline-flex shrink-0">
-                  <button type="button" aria-label="About team lead visibility" className="grid h-8 w-8 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                    <Info className="h-4 w-4" />
-                  </button>
-                  <span role="tooltip" className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-64 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-5 text-slate-600 shadow-lg group-hover:block group-focus-within:block">
-                    Team view: all leads are visible. Use the assignee filter to narrow results; managers and admins can change ownership.
-                  </span>
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-600">My leads</span>
-                <span className="group relative inline-flex shrink-0">
-                  <button type="button" aria-label="About lead visibility" className="grid h-8 w-8 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                    <Info className="h-4 w-4" />
-                  </button>
-                  <span role="tooltip" className="pointer-events-none absolute left-0 top-full z-30 mt-1 hidden w-64 rounded-lg border border-slate-200 bg-white p-2.5 text-xs leading-5 text-slate-600 shadow-lg group-hover:block group-focus-within:block">
-                    Personal view: you see leads assigned to you. Ask a manager if a lead needs to be reassigned.
-                  </span>
-                </span>
-              </>
-            )}
-          </div>
-          {!showDeleted && (
-            <div role="group" aria-label="Filter leads by status" className="order-3 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap sm:order-none">
-              {['ALL', 'NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL'].map((status) => {
-                const count = status === 'ALL' ? leadSummary.counts.ALL : leadSummary.counts[status] ?? 0
+          {canAssignLeads ? <div className="flex items-center gap-1.5">
+            <label htmlFor="lead-assignee-filter" className="sr-only">Filter leads by assigned user</label>
+            <Select value={filterOwner} onValueChange={(value) => { setFilterOwner(value); setPage(1); setSelectedLeadIds([]) }}>
+              <SelectTrigger id="lead-assignee-filter" aria-label="Filter leads by assigned user" className="h-9 w-[190px] border-[#EAEAEA] bg-white text-sm shadow-none focus:ring-1 focus:ring-[#D4D4D4]"><UsersRound className="mr-2 h-3.5 w-3.5 shrink-0 text-[#737373]" /><SelectValue placeholder="All assignees" /></SelectTrigger>
+              <SelectContent className="max-h-72 border-[#EAEAEA] bg-white text-neutral-800">
+                <SelectItem value="ALL">All assignees</SelectItem>
+                <SelectItem value="UNASSIGNED">Unassigned</SelectItem>
+                {team.map((member) => <SelectItem key={member.user_id} value={member.user_id}>{(member.name || member.email || 'Teammate')}{member.status === 'ACTIVE' ? '' : ' · inactive'}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <span className="group relative hidden shrink-0 sm:inline-flex">
+              <button type="button" aria-label="About team lead visibility" className="grid h-9 w-8 place-items-center rounded-lg text-[#8A8A8A] transition-colors hover:bg-[#F5F5F5] hover:text-[#404040] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4D4D4]"><Info className="h-4 w-4" /></button>
+              <span role="tooltip" className="pointer-events-none absolute right-0 top-full z-30 mt-1 hidden w-64 rounded-lg border border-[#EAEAEA] bg-white p-2.5 text-xs leading-5 text-[#666] shadow-lg group-hover:block group-focus-within:block">Team view: all leads are visible. Use the assignee filter to narrow results; managers and admins can change ownership.</span>
+            </span>
+          </div> : <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#EAEAEA] bg-[#FAFAFA] px-3 text-sm text-[#666]"><User className="h-3.5 w-3.5" />My leads</span>}
+        </div>
+        {showDeleted ? (
+          <span className="inline-flex h-8 items-center rounded-lg bg-neutral-100 px-3 text-xs font-medium text-neutral-700">Archived leads</span>
+        ) : (
+          <div className="flex w-full min-w-0 items-center gap-2 xl:w-auto xl:max-w-[calc(100%-440px)]">
+            <div role="group" aria-label="Filter leads by status" className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg bg-neutral-100 p-0.5">
+              {['ALL', 'NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'WON'].map(status => {
                 const selected = filterStatus === status && !filterDue
                 return (
                   <button
                     key={status}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => { setFilterStatus(status); setFilterDue(false); setPage(1); setSelectedLeadIds([]) }}
-                    className={`btn btn-ghost btn-sm h-8 min-h-8 shrink-0 gap-1 rounded-lg px-2 text-xs capitalize ${selected ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                    onClick={() => applySummaryFilter(status)}
+                    className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${selected ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600 hover:text-neutral-950'}`}
                   >
-                    {status === 'ALL' ? 'All Leads' : statusLabel(status)}
-                    <span className="badge badge-ghost badge-xs text-[10px]">{count}</span>
+                    {compactStatusLabel(status)}
+                    <span className="font-mono text-[10px] text-neutral-500">{leadSummary.counts[status] ?? 0}</span>
                   </button>
                 )
               })}
             </div>
-          )}
-          {!showDeleted && (
             <DropdownMenu>
-            <DropdownMenuTrigger className={`order-4 btn btn-ghost btn-sm h-8 min-h-8 shrink-0 gap-1 rounded-lg px-2.5 text-xs sm:order-none ${['NEGOTIATION', 'WON', 'LOST', 'UNASSIGNED'].includes(filterStatus) ? 'bg-slate-100 font-semibold text-slate-900' : 'text-slate-600'}`}>
-                More <ChevronDown className="h-3.5 w-3.5" />
+              <DropdownMenuTrigger
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${moreLabel === 'More' ? 'border-[#EAEAEA] bg-white text-neutral-700 hover:border-[#D4D4D4]' : 'border-neutral-300 bg-neutral-100 text-neutral-950'}`}
+              >
+                <MoreHorizontal className="size-4" />{moreLabel}
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 border-slate-200 p-1">
-                {['NEGOTIATION', 'WON', 'LOST', ...(canAssignLeads ? ['UNASSIGNED'] : [])].map((status) => (
-                  <DropdownMenuItem key={status} onClick={() => { setFilterStatus(status); setFilterDue(false); setPage(1); setSelectedLeadIds([]) }} className="cursor-pointer justify-between text-sm capitalize">
-                    {status === 'UNASSIGNED' ? 'Unassigned' : statusLabel(status)}
-                    <span className="text-xs text-slate-400">{leadSummary.counts[status] ?? 0}</span>
+              <DropdownMenuContent align="end" className="crm-leads w-52 border-[#EAEAEA] bg-white p-1">
+                {moreStages.map(status => (
+                  <DropdownMenuItem key={status} onSelect={() => applySummaryFilter(status)} className="cursor-pointer gap-2 rounded-md text-sm focus:bg-neutral-100">
+                    <span className={`size-1.5 rounded-full ${statusDotColors[status]}`} />
+                    {compactStatusLabel(status)}
+                    <span className="ml-auto font-mono text-xs text-neutral-500">{leadSummary.counts[status] ?? 0}</span>
                   </DropdownMenuItem>
                 ))}
+                {canAssignLeads && (
+                  <DropdownMenuItem
+                    onSelect={() => { setFilterOwner('UNASSIGNED'); applySummaryFilter('ALL') }}
+                    className="cursor-pointer gap-2 rounded-md text-sm focus:bg-neutral-100"
+                  >
+                    <span className="size-1.5 rounded-full bg-neutral-400" />Unassigned
+                    {filterOwner === 'ALL' && <span className="ml-auto font-mono text-xs text-neutral-500">{leadSummary.unassigned}</span>}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={() => applySummaryFilter('DUE')} className="cursor-pointer gap-2 rounded-md text-sm focus:bg-neutral-100">
+                  <span className="size-1.5 rounded-full bg-amber-500" />Due follow-ups
+                  <span className="ml-auto font-mono text-xs text-neutral-500">{dueLeads}</span>
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          )}
-        </div>
+          </div>
+        )}
       </section>
 
-      {canAssignLeads && !showDeleted && selectedLeadIds.length > 0 && <section aria-label="Bulk actions for selected leads" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2">
-        <span className="text-sm font-medium text-slate-800">{selectedLeadIds.length} selected</span>
-        <div className="flex flex-wrap items-center gap-2">
+      {canAssignLeads && !showDeleted && selectedLeadIds.length > 0 && <section aria-label="Bulk actions for selected leads" className="fixed inset-x-3 bottom-4 z-40 mx-auto flex w-[calc(100vw-1.5rem)] max-w-5xl lg:left-24 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAEAEA] bg-white px-3 py-2.5 shadow-[0_14px_45px_rgba(0,0,0,0.12)] sm:inset-x-6 sm:w-auto sm:px-4">
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-[#171717]"><span className="grid h-6 w-6 place-items-center rounded-md bg-[#F5F5F5] font-mono text-xs tabular-nums">{selectedLeadIds.length}</span>selected</span>
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <label className="sr-only" htmlFor="bulk-lead-assignee">Assign selected leads to</label>
-          <select
-            id="bulk-lead-assignee"
-            className="select select-bordered select-sm h-8 min-h-8 w-full bg-white sm:w-44"
-            value={bulkAssignOwnerId}
-            onChange={(event) => setBulkAssignOwnerId(event.target.value)}
-          >
-            <option value="">Choose assignee</option>
-            {!members?.some((member) => member.user_id === access.userId && member.status === 'ACTIVE') && <option value={access.userId}>Assign to me</option>}
-            {members?.filter((member) => member.status === 'ACTIVE' && member.user_id).map((member) => <option key={member.user_id} value={member.user_id}>{member.name || member.email}</option>)}
-          </select>
-          <button type="button" className="btn btn-primary btn-sm h-8 min-h-8" onClick={handleBulkAssign} disabled={pending || !bulkAssignOwnerId || selectedLeadIds.length > 500}>
+          <Select value={bulkAssignOwnerId || '__none__'} onValueChange={(value) => setBulkAssignOwnerId(value === '__none__' ? '' : value)}>
+            <SelectTrigger id="bulk-lead-assignee" aria-label="Assign selected leads to" className="h-8 w-[155px] border-[#EAEAEA] bg-white text-xs shadow-none"><SelectValue placeholder="Choose assignee" /></SelectTrigger>
+            <SelectContent className="max-h-72 border-[#EAEAEA] bg-white text-neutral-800">
+              <SelectItem value="__none__">Choose assignee</SelectItem>
+              {!members?.some((member) => member.user_id === access.userId && member.status === 'ACTIVE') && <SelectItem value={access.userId}>Assign to me</SelectItem>}
+              {members?.filter((member) => member.status === 'ACTIVE' && member.user_id).map((member) => <SelectItem key={member.user_id} value={member.user_id}>{member.name || member.email}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#171717] px-3 text-xs font-medium text-white hover:bg-[#0A0A0A] disabled:opacity-50" onClick={handleBulkAssign} disabled={pending || !bulkAssignOwnerId || selectedLeadIds.length > 500}>
             {pending ? <span className="loading loading-spinner loading-xs" /> : <UsersRound className="h-4 w-4" />}
             Assign
           </button>
           <label className="sr-only" htmlFor="bulk-lead-status">Change selected leads to status</label>
-          <select id="bulk-lead-status" value={bulkLeadStatus} onChange={(event) => setBulkLeadStatus(event.target.value)} className="select select-bordered select-sm h-8 min-h-8 w-full bg-white sm:w-40">
-            <option value="">Change status...</option>
-            {STATUSES.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
-          </select>
-          <button type="button" className="btn btn-outline btn-sm h-8 min-h-8 border-slate-300 bg-white" onClick={handleBulkStatusChange} disabled={pending || !bulkLeadStatus || selectedLeadIds.length > 500}>
+          <Select value={bulkLeadStatus || '__none__'} onValueChange={(value) => setBulkLeadStatus(value === '__none__' ? '' : value)}>
+            <SelectTrigger id="bulk-lead-status" aria-label="Change selected leads to status" className="h-8 w-[145px] border-[#EAEAEA] bg-white text-xs shadow-none"><SelectValue placeholder="Change status" /></SelectTrigger>
+            <SelectContent className="max-h-72 border-[#EAEAEA] bg-white text-neutral-800"><SelectItem value="__none__">Change status</SelectItem>{STATUSES.map((status) => <SelectItem key={status} value={status}>{compactStatusLabel(status)}</SelectItem>)}</SelectContent>
+          </Select>
+          <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAEAEA] bg-white px-3 text-xs font-medium text-[#404040] hover:border-[#D4D4D4] disabled:opacity-50" onClick={handleBulkStatusChange} disabled={pending || !bulkLeadStatus || selectedLeadIds.length > 500}>
             {pending ? <span className="loading loading-spinner loading-xs" /> : <CheckCircle2 className="h-4 w-4" />}
             Change status
           </button>
-          <button type="button" className="btn btn-error btn-outline btn-sm h-8 min-h-8" onClick={handleBulkArchive} disabled={pending || selectedLeadIds.length > 500}>
+          <button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAEAEA] bg-white px-3 text-xs font-medium text-[#404040] hover:border-[#D4D4D4] disabled:opacity-50" onClick={handleBulkArchive} disabled={pending || selectedLeadIds.length > 500}>
             {pending ? <span className="loading loading-spinner loading-xs" /> : <Archive className="h-4 w-4" />}
             Archive
           </button>
-          <button type="button" className="btn btn-ghost btn-sm h-8 min-h-8" onClick={() => { setSelectedLeadIds([]); setBulkAssignOwnerId(''); setBulkLeadStatus('') }} disabled={pending}>Clear</button>
+          <button type="button" className="inline-flex h-8 items-center rounded-lg px-2.5 text-xs font-medium text-[#737373] hover:bg-[#F5F5F5] hover:text-[#171717]" onClick={() => { setSelectedLeadIds([]); setBulkAssignOwnerId(''); setBulkLeadStatus('') }} disabled={pending}>Clear</button>
           {selectedLeadIds.length > 500 && <p className="text-xs font-medium text-error sm:max-w-32">Assign, update, or archive up to 500 leads at a time.</p>}
         </div>
       </section>}
 
-      {/* Leads Table */}
-      <div className="card card-border overflow-hidden rounded-xl bg-base-100">
+      {/* Lead table or board */}
+      <div className="overflow-hidden rounded-xl border border-[#EAEAEA] bg-white">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-8 text-center">
             <span className="mb-3 grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-500"><UsersRound className="h-4 w-4" /></span>
@@ -828,418 +914,216 @@ export function LeadsPage({
               {search || filterStatus !== 'ALL' || filterOwner !== 'ALL' || filterDue ? 'Try a different search or filter.' : 'Use Add lead to start building your pipeline.'}
             </p>
           </div>
-        ) : (
-          <div className="max-h-[calc(100dvh_-_20rem)] min-h-[180px] overflow-auto">
-            <div className="divide-y divide-slate-100">
-            {/* Table Header */}
-            <div className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-              <div className="flex h-10 items-center gap-2 px-3 xl:hidden">
-                {canAssignLeads && !showDeleted && <input
-                  type="checkbox"
-                  className="checkbox checkbox-sm checkbox-primary shrink-0"
-                  checked={visibleLeads.length > 0 && visibleLeads.every((lead) => selectedLeadIds.includes(lead.id))}
-                  onChange={toggleCurrentPageSelection}
-                  aria-label="Select all leads on this page"
-                />}
-                <span>Company / Contact</span>
-              </div>
-              <div className="hidden px-4 py-2.5 xl:grid xl:grid-cols-[1.3fr_1.15fr_1.5fr_90px_125px_110px_40px] xl:gap-2">
-                <div className="flex items-center gap-2">
+        ) : viewMode === 'board' ? renderBoard() : (
+          <div className="max-h-[calc(100dvh_-_22rem)] min-h-[260px] overflow-auto [scrollbar-gutter:stable]">
+            <div className="lg:min-w-[1050px]">
+              {/* Table Header */}
+              <div className="sticky top-0 z-20 border-b border-[#EAEAEA] bg-[#FAFAFA] text-[10px] font-semibold uppercase tracking-[0.11em] text-[#737373]">
+                <div className="flex h-10 items-center gap-2 px-3 lg:hidden">
                   {canAssignLeads && !showDeleted && <input
                     type="checkbox"
-                    className="checkbox checkbox-sm checkbox-primary shrink-0"
+                    className="h-4 w-4 shrink-0 accent-[#171717]"
                     checked={visibleLeads.length > 0 && visibleLeads.every((lead) => selectedLeadIds.includes(lead.id))}
                     onChange={toggleCurrentPageSelection}
                     aria-label="Select all leads on this page"
                   />}
                   <span>Company / Contact</span>
                 </div>
-                <span>Email / Phone</span>
-                <span>Last Remark & Follow-up</span>
-                <span>Source</span>
-                <span>Assignee</span>
-                <span>Status</span>
-                <span></span>
-              </div>
-            </div>
-
-            {/* Rows */}
-            {visibleLeads.map(lead => {
-              const { latest, all } = getLeadRemarks(lead)
-              const timeAgo = formatTimeAgo(latest?.created_at || lead.updated_at)
-              const phone = displayLeadPhone(lead.phone)
-
-              return (
-                <div
-                  key={lead.id}
-                  onClick={() => {
-                    setActiveRemarkLead(lead)
-                    setNewStatus(lead.status)
-                    setCustomRemark('')
-                  }}
-                  className="grid grid-cols-2 items-center gap-x-3 gap-y-2 px-3 py-2 transition-colors hover:bg-slate-50/70 sm:grid-cols-3 sm:px-4 xl:grid-cols-[1.3fr_1.15fr_1.5fr_90px_125px_110px_40px] xl:gap-2"
-                >
-                  {/* Company + Contact */}
-                  <div className="col-span-2 min-w-0 sm:col-span-1">
-                    <div className="flex min-w-0 items-center gap-2">
-                      {canAssignLeads && !showDeleted && <input
-                        type="checkbox"
-                        className="checkbox checkbox-sm checkbox-primary shrink-0"
-                        checked={selectedLeadIds.includes(lead.id)}
-                        onClick={(event) => event.stopPropagation()}
-                        onChange={() => toggleLeadSelection(lead.id)}
-                        aria-label={`Select ${lead.company_name}`}
-                      />}
-                      <button
-                        type="button"
-                        onClick={() => openLead(lead)}
-                        className="group/title flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded text-left focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                      >
-                        <span className="truncate text-sm font-semibold tracking-tight text-slate-900 group-hover/title:text-indigo-700">{lead.company_name}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
-                      </button>
-                    </div>
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                      <User className="h-3 w-3 shrink-0 text-slate-400" />
-                      <p className="truncate text-xs text-slate-600">{lead.contact_name}</p>
-                    </div>
-                  </div>
-
-                  {/* Email + Phone */}
-                  <div className="col-span-1 flex min-w-0 flex-col gap-0.5 sm:col-span-2 xl:col-span-1">
-                    {lead.email && (
-                      <a
-                        href={`https://mail.google.com/mail/?view=cm&fs=1&to=${lead.email}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-6 min-w-0 items-center gap-1 truncate text-xs font-medium text-slate-600 hover:text-indigo-700 hover:underline"
-                      >
-                        <Mail className="h-3 w-3 text-blue-500" />
-                        {lead.email}
-                      </a>
-                    )}
-                    {phone ? (
-                      <a
-                        href={`https://wa.me/${phone.replace(/[^0-9]/g, '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-5 min-w-0 items-center gap-1 truncate text-xs font-medium text-slate-600 hover:text-emerald-700 hover:underline"
-                      >
-                        <Smartphone className="h-3 w-3 text-emerald-500" />
-                        {phone}
-                      </a>
-                    ) : (
-                      <span className="text-xs text-slate-400 italic inline-flex items-center gap-1">
-                        <Smartphone className="h-3 w-3" />
-                        No phone
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Last Remark & Follow-up Activity */}
-                  <div className="col-span-2 min-w-0 sm:col-span-3 xl:col-span-1">
-                    {latest ? (
-                      <button
-                        type="button"
-                        onClick={() => openLead(lead)}
-                        className="group/remark flex min-h-9 w-full items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left transition-colors hover:border-slate-300 hover:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-                        title="Open lead activity and remarks"
-                      >
-                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <p className="min-w-0 flex-1 truncate text-xs font-medium leading-4 text-slate-700 group-hover/remark:text-slate-900">
-                            {latest.body}
-                          </p>
-                          <div className="flex shrink-0 items-center gap-1.5 text-[10px] font-medium text-slate-500">
-                            {timeAgo && (
-                              <span className="flex items-center gap-1">
-                                <Clock className="h-2.5 w-2.5" />
-                                {timeAgo}
-                              </span>
-                            )}
-                            {latest.created_by_email && (
-                              <span className="hidden font-semibold text-slate-500 2xl:inline">
-                                • {latest.created_by_email.split('@')[0]}
-                              </span>
-                            )}
-                            {all.length > 1 && (
-                                <span className="rounded bg-slate-200/70 px-1 py-0.5 text-[9px] font-semibold text-slate-700">
-                                {all.length} logs
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => openLead(lead)}
-                        className="inline-flex min-h-9 w-full items-center gap-1.5 rounded-md border border-dashed border-slate-300 px-2 text-left text-xs font-medium text-slate-500 transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>Log remark / follow-up</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Source */}
-                  <div className="col-span-1 flex items-center gap-1.5 text-xs text-slate-600">
-                    <SourceIcon source={lead.source} />
-                    <span className="text-xs text-slate-500">{lead.source || 'Website'}</span>
-                  </div>
-
-                  {/* Assignee dropdown */}
-                  <div className="col-span-1 min-w-0">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        disabled={pending || (!access.isSuperAdmin && access.role !== 'SALES_MANAGER' && access.role !== 'CRM_ADMIN')}
-                        className="flex min-h-8 w-full min-w-0 items-center justify-between gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-default disabled:opacity-80"
-                      >
-                        <span className="truncate">
-                          {lead.owner_user_id === access.userId ? 'You' : lead.owner_user_id ? members?.find(m => m.user_id === lead.owner_user_id)?.name || 'Unassigned' : 'Unassigned'}
-                        </span>
-                        {canAssignLeads && <ChevronDown className="ml-1 h-3 w-3 shrink-0 opacity-50" />}
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-[180px] p-1 shadow-md border-slate-200 rounded-md">
-                        {members?.filter(m => m.status === 'ACTIVE' && m.user_id).map(m => (
-                          <DropdownMenuItem key={m.user_id} onClick={() => handleAssignChange(lead.id, m.user_id)} className="text-sm font-medium cursor-pointer py-2 rounded-sm">
-                            {m.name || m.email}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {/* Status dropdown */}
-                  <div className="col-span-1">
-                    {lead.status === 'DELETED' ? (
-                      <span className="rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">Deleted</span>
-                    ) : (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          disabled={pending}
-                          className={`badge badge-soft min-h-7 cursor-pointer gap-1 border-0 px-2 text-[10px] font-semibold uppercase tracking-wide focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${statusColors[lead.status] ?? 'badge-neutral'}`}
-                        >
-                          {statusLabel(lead.status)}
-                          <ChevronDown className="h-3 w-3 opacity-70" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="p-1 shadow-md border-slate-200 min-w-[120px] rounded-md">
-                          {STATUSES.map(s => (
-                            <DropdownMenuItem key={s} onClick={() => handleStatusChange(lead.id, s)} className="text-sm font-medium cursor-pointer py-2 rounded-sm">
-                              {statusLabel(s)}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="col-span-1 flex items-center justify-end">
-                    {lead.status !== 'DELETED' && <button
-                      onClick={(event) => { event.stopPropagation(); handleDelete(lead.id) }}
-                      disabled={pending}
-                      aria-label={`Archive ${lead.company_name}`}
-                      className="grid h-7 w-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500/50 disabled:opacity-50"
-                      title="Archive lead"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>}
-                  </div>
+                <div className={`hidden px-4 py-2.5 lg:grid ${leadColumns}`}>
+                  <div className="flex items-center justify-center">{canAssignLeads && !showDeleted && <input type="checkbox" className="h-4 w-4 accent-[#171717]" checked={visibleLeads.length > 0 && visibleLeads.every((lead) => selectedLeadIds.includes(lead.id))} onChange={toggleCurrentPageSelection} aria-label="Select all leads on this page" />}</div>
+                  <span>Company / Contact</span>
+                  <span>Email / Phone</span>
+                  <span>Last Remark & Follow-up</span>
+                  <span>Source</span>
+                  <span>Assignee</span>
+                  <span>Status</span>
+                  <span></span>
                 </div>
-              )
-            })}
-          </div>
+              </div>
+
+              {/* Rows */}
+              {visibleLeads.map(lead => {
+                const { latest, all } = getLeadRemarks(lead)
+                const timeAgo = formatTimeAgo(latest?.created_at || lead.updated_at)
+
+                return (
+                  <div
+                    key={lead.id}
+                    onClick={event => openFromRow(event, lead)}
+                    className={`grid cursor-pointer grid-cols-2 items-center gap-x-3 gap-y-2 border-b border-[#F0F0F0] px-3 py-2 transition-colors last:border-b-0 hover:bg-[#FAFAFA] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_116px_28px] sm:px-4 ${leadColumns}`}
+                  >
+                    <div className="hidden items-center justify-center lg:flex">
+                      {canAssignLeads && !showDeleted && <input type="checkbox" className="h-4 w-4 accent-[#171717]" checked={selectedLeadIds.includes(lead.id)} onChange={() => toggleLeadSelection(lead.id)} aria-label={`Select ${lead.company_name}`} />}
+                    </div>
+                    {/* Company + Contact */}
+                    <div className="col-span-2 min-w-0 lg:col-span-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        {canAssignLeads && !showDeleted && <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0 accent-[#171717] lg:hidden"
+                          checked={selectedLeadIds.includes(lead.id)}
+                          onChange={() => toggleLeadSelection(lead.id)}
+                          aria-label={`Select ${lead.company_name}`}
+                        />}
+                        <button
+                          type="button"
+                          onClick={() => openLead(lead)}
+                          className="group/title flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4D4D4]"
+                        >
+                          <span className="truncate text-sm font-semibold tracking-tight text-[#171717] group-hover/title:text-[#404040]">{lead.company_name}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover/title:opacity-100" />
+                        </button>
+                      </div>
+                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                        <User className="h-3 w-3 shrink-0 text-slate-400" />
+                        <p className="truncate text-xs text-slate-600">{lead.contact_name}</p>
+                      </div>
+                    </div>
+
+                    {/* Email + Phone */}
+                    <div className="col-span-2 min-w-0 lg:col-span-1">
+                      <LeadContacts email={lead.email} phone={lead.phone} />
+                    </div>
+
+                    {/* Last Remark & Follow-up Activity */}
+                    <div className="col-span-2 min-w-0 sm:col-span-4 lg:col-span-1">
+                      <button
+                        type="button"
+                        onClick={() => openLead(lead)}
+                        className={`flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs transition-colors hover:bg-neutral-100 hover:text-neutral-950 ${latest ? 'text-neutral-700' : 'text-neutral-500'}`}
+                        title={latest?.body || 'Log remark or follow-up'}
+                      >
+                        {latest ? <MessageSquare className="size-3.5 shrink-0 text-neutral-400" /> : <Plus className="size-3.5 shrink-0" />}
+                        <span className="min-w-0 flex-1 truncate">{latest?.body || 'Log remark / follow-up'}</span>
+                        {latest && timeAgo && <span className="hidden shrink-0 font-mono text-[10px] text-neutral-500 2xl:inline">{timeAgo}</span>}
+                        {latest && (
+                          <span className="shrink-0 rounded border border-[#EAEAEA] bg-neutral-50 px-1.5 py-0.5 font-mono text-[10px] leading-3 text-neutral-600">
+                            {all.length}<span className="sr-only"> remarks</span>
+                          </span>
+                        )}
+                      </button>
+                      <FollowUpDate date={lead.next_follow_up} />
+                    </div>
+
+                    {/* Source */}
+                    <div className="min-w-0">
+                      <LeadSource lead={lead} campaign={campaignNames.get(lead.campaign_id)} />
+                    </div>
+
+                    {/* Assignee dropdown */}
+                    <div className="min-w-0">{renderAssignee(lead)}</div>
+
+                    {/* Status dropdown */}
+                    <div className="col-span-1">
+                      {lead.status === 'DELETED' ? (
+                        <span className="inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#EAEAEA] bg-[#FAFAFA] px-2 text-[11px] font-medium text-[#737373]"><span className={`h-1.5 w-1.5 rounded-full ${statusDotColors.DELETED}`} />Archived</span>
+                      ) : (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            disabled={pending}
+                            aria-label={`Status for ${lead.company_name}, ${compactStatusLabel(lead.status)}`}
+                            className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-[#EAEAEA] bg-white px-2 text-[11px] font-medium text-[#404040] transition-colors hover:border-[#D4D4D4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4D4D4]"
+                          >
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotColors[lead.status] ?? 'bg-neutral-400'}`} />
+                            <span>{compactStatusLabel(lead.status)}</span><ChevronDown className="h-3 w-3 text-[#A3A3A3]" />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-[140px] rounded-lg border border-[#EAEAEA] bg-white p-1 shadow-lg">
+                            {STATUSES.map(s => (
+                              <DropdownMenuItem key={s} onClick={() => handleStatusChange(lead.id, s)} className="cursor-pointer gap-2 rounded-md py-2 text-sm text-neutral-800 focus:bg-neutral-100">
+                                <span className={`size-1.5 rounded-full ${statusDotColors[s]}`} />
+                                {s === 'RNR' ? statusLabel(s) : compactStatusLabel(s)}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="col-span-1 flex items-center justify-end">
+                      {lead.status !== 'DELETED' && <LeadActions company={lead.company_name} disabled={pending} onArchive={() => handleDelete(lead.id)} />}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
-        <div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <p className="text-xs text-slate-500">{filtered.length === 0 ? '0 results' : `Showing ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} results`}</p>
+        {viewMode === 'table' && <div className="flex flex-col gap-2 border-t border-[#EAEAEA] bg-white px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <p className="font-mono text-xs tabular-nums text-neutral-500">{filtered.length === 0 ? '0 results' : `Showing ${(currentPage - 1) * pageSize + 1}–${Math.min(currentPage * pageSize, filtered.length)} of ${filtered.length} results`}</p>
           {pageCount > 1 && <div className="join">
             <button type="button" className="btn btn-sm join-item h-8 min-h-8" onClick={() => setPage((value) => Math.max(1, value - 1))} disabled={currentPage <= 1}>Previous</button>
-            <span className="btn btn-sm join-item pointer-events-none h-8 min-h-8">{currentPage} / {pageCount}</span>
+            <span className="btn btn-sm join-item pointer-events-none h-8 min-h-8 font-mono tabular-nums">{currentPage} / {pageCount}</span>
             <button type="button" className="btn btn-sm join-item h-8 min-h-8" onClick={() => setPage((value) => Math.min(pageCount, value + 1))} disabled={currentPage >= pageCount}>Next</button>
           </div>}
-        </div>
+        </div>}
       </div>
 
-      {/* ─── REMARK & FOLLOW-UP MODAL ────────────────────────────────────────────── */}
-      <Dialog open={!!activeRemarkLead} onOpenChange={(open) => { if (!open) setActiveRemarkLead(null) }}>
+      {/* ─── LEAD DETAILS DRAWER ─────────────────────────────────────────────────── */}
+      <Sheet open={!!activeRemarkLead} onOpenChange={open => { if (!open) setActiveLeadId(null) }}>
         {activeRemarkLead && (
-          <DialogContent className="flex max-h-[92vh] max-w-5xl flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 shadow-2xl sm:rounded-2xl">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 pr-14 sm:px-6 sm:pr-16">
-              <div className="flex min-w-0 items-start gap-3.5">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-50 text-base font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-100">
-                  {(activeRemarkLead.company_name || '?').slice(0, 1).toUpperCase()}
-                </span>
-                <div className="min-w-0">
-                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-700">Lead record</p>
-                  <DialogTitle id="lead-details-title" className="break-words text-lg font-semibold tracking-tight text-slate-950 sm:text-xl">{activeRemarkLead.company_name}</DialogTitle>
-                  <DialogDescription className="sr-only">Lead details, activity notes, and reminder scheduling.</DialogDescription>
-                  <p className="mt-0.5 text-sm text-slate-600">{activeRemarkLead.contact_name}</p>
-                  <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                    {activeRemarkLead.email && <span className="break-all">{activeRemarkLead.email}</span>}
-                    {displayLeadPhone(activeRemarkLead.phone) && <span>{displayLeadPhone(activeRemarkLead.phone)}</span>}
-                    {activeRemarkLead.city_location && <span>{activeRemarkLead.city_location}</span>}
-                    {activeRemarkLead.investment_budget && <span>Budget · {activeRemarkLead.investment_budget}</span>}
-                    {activeRemarkLead.owns_property && <span>Property · {activeRemarkLead.owns_property}</span>}
-                    {activeRemarkLead.source && <span>Source · {activeRemarkLead.source}</span>}
-                  </div>
+          <SheetContent
+            side="right"
+            overlayClassName="bg-[#102039]/25 backdrop-blur-[2px] motion-reduce:animate-none"
+            className="crm-leads flex h-dvh w-full flex-col gap-0 overflow-hidden border-l border-[#EAEAEA] bg-white p-0 shadow-[-10px_0_42px_-16px_rgba(15,35,65,0.2)] data-[state=open]:duration-200 motion-reduce:animate-none sm:max-w-[38rem] [&>button]:grid [&>button]:size-8 [&>button]:place-items-center [&>button]:rounded-lg [&>button]:text-neutral-600 [&>button]:hover:bg-neutral-100"
+          >
+            <header className="flex max-h-[30dvh] shrink-0 items-center gap-3 overflow-y-auto border-b border-[#EAEAEA] py-4 pl-4 pr-14 sm:pl-6 sm:pr-16">
+              <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#EAF2FF] text-lg font-semibold text-[#1854A0]">
+                {(activeRemarkLead.company_name || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="break-words text-lg font-semibold leading-6 tracking-tight text-[#171717]">
+                  {activeRemarkLead.company_name}
+                </SheetTitle>
+                <SheetDescription className="mt-0.5 break-words text-[13px] text-neutral-600">
+                  {activeRemarkLead.contact_name}
+                </SheetDescription>
+              </div>
+            </header>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+              <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b border-[#EAEAEA] px-4 py-3 sm:px-6">
+                <LeadContacts email={activeRemarkLead.email} phone={activeRemarkLead.phone} expanded />
+                <div className="min-w-0 max-w-full">
+                  <span className="sr-only">Source</span>
+                  <LeadSource lead={activeRemarkLead} campaign={campaignNames.get(activeRemarkLead.campaign_id)} />
                 </div>
               </div>
+              <Suspense fallback={
+                <LeadDrawerPlaceholder
+                  hasProperties={Boolean(activeRemarkLead.city_location || activeRemarkLead.investment_budget || activeRemarkLead.owns_property)}
+                />
+              }>
+                <LeadDrawerDetails
+                  key={activeRemarkLead.id}
+                  lead={activeRemarkLead}
+                  assignee={renderAssignee(activeRemarkLead)}
+                  statuses={STATUSES}
+                  newStatus={newStatus}
+                  onStatusChange={setNewStatus}
+                  remarks={getLeadRemarks(activeRemarkLead).all}
+                  customRemark={customRemark}
+                  onRemarkChange={setCustomRemark}
+                  onSaveRemark={handleSaveRemark}
+                  remarkLoading={remarkLoading}
+                  nextFollowUp={<FollowUpDate date={activeRemarkLead.next_follow_up} />}
+                  onCreateReminder={handleCreateReminder}
+                  reminderLoading={reminderLoading}
+                  reminderError={reminderError}
+                />
+              </Suspense>
             </div>
-
-            <div className="grid min-h-0 overflow-y-auto lg:grid-cols-2">
-              <section className="space-y-5 border-b border-slate-200 p-5 sm:p-6 lg:border-b-0 lg:border-r">
-                {/* Quick 1-Click Action Chips */}
-                <div>
-                  <div className="mb-2.5 flex items-baseline justify-between gap-3">
-                    <h4 className="text-sm font-semibold text-slate-900">Quick notes</h4>
-                    <span className="text-[11px] text-slate-500">Saves immediately</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {PRESET_REMARKS.map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        disabled={remarkLoading}
-                        onClick={() => handleSaveRemark(preset.text)}
-                        className={`inline-flex min-h-9 items-center rounded-lg border px-3 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-wait disabled:opacity-50 ${preset.color}`}
-                      >
-                        <span>{preset.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Custom Remark Box */}
-                <div className="space-y-2">
-                  <label htmlFor="lead-remark" className="block text-sm font-semibold text-slate-900">Add a note</label>
-                  <textarea
-                    id="lead-remark"
-                    value={customRemark}
-                    onChange={e => setCustomRemark(e.target.value)}
-                    placeholder="Add a call summary, client request, or next step…"
-                    rows={4}
-                    className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm leading-6 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  />
-                </div>
-
-                {/* Optional Status Update */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-800">Lead status</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">Update while recording your note</p>
-                  </div>
-                  <select
-                    aria-label="Update lead status"
-                    value={newStatus}
-                    onChange={e => setNewStatus(e.target.value)}
-                    className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold capitalize text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  >
-                    {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
-                  </select>
-                </div>
-
-                <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
-                  <button type="button" onClick={() => setActiveRemarkLead(null)} className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-400/50">Close</button>
-                  <button
-                    type="button"
-                    disabled={remarkLoading || (!customRemark.trim() && newStatus === activeRemarkLead.status)}
-                    onClick={() => handleSaveRemark()}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                    {remarkLoading ? 'Saving…' : customRemark.trim() && newStatus !== activeRemarkLead.status ? 'Save note & status' : newStatus !== activeRemarkLead.status ? 'Update status' : 'Save note'}
-                  </button>
-                </div>
-              </section>
-
-              <aside className="space-y-5 bg-slate-50/60 p-5 sm:p-6">
-
-                <form key={activeRemarkLead.id} onSubmit={handleCreateReminder} className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-4">
-                  {reminderError && <p role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium leading-5 text-rose-800">{reminderError}</p>}
-                  <div className="flex items-start gap-3">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-indigo-700 ring-1 ring-indigo-100">
-                      <BellPlus className="h-4 w-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h4 className="text-sm font-semibold text-slate-900">Next follow-up</h4>
-                      <p className="mt-0.5 text-xs leading-5 text-slate-600">Add a reminder to the assigned teammate’s dashboard.</p>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <div className="space-y-1.5 sm:col-span-2">
-                      <label htmlFor="reminder-subject" className="text-xs font-medium text-slate-700">Reminder</label>
-                      <input id="reminder-subject" name="subject" required maxLength={120} defaultValue={`Call ${activeRemarkLead.contact_name || activeRemarkLead.company_name}`} placeholder="Call the client" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="reminder-date" className="text-xs font-medium text-slate-700">Date and time</label>
-                      <input id="reminder-date" name="due_at" type="datetime-local" required className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="reminder-details" className="text-xs font-medium text-slate-700">Call notes <span className="font-normal text-slate-500">(optional)</span></label>
-                      <input id="reminder-details" name="details" maxLength={2000} placeholder="Ask about the demo" className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20" />
-                    </div>
-                  </div>
-                  <div className="mt-3 flex justify-end">
-                    <button type="submit" disabled={reminderLoading} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
-                      <CalendarClock className="h-4 w-4" />
-                      {reminderLoading ? 'Scheduling…' : 'Set reminder'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* Remark History Timeline */}
-                {(() => {
-                  const { all } = getLeadRemarks(activeRemarkLead)
-                  if (all.length === 0) return (
-                    <div className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-8 text-center">
-                      <MessageSquare className="mx-auto mb-2 h-5 w-5 text-slate-400" />
-                      <p className="text-sm font-medium text-slate-700">No notes yet</p>
-                      <p className="mt-1 text-xs text-slate-500">Your saved notes will appear here.</p>
-                    </div>
-                  )
-
-                  return (
-                    <div>
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <div>
-                          <h4 className="text-sm font-semibold text-slate-900">Recent notes</h4>
-                          <p className="mt-0.5 text-xs text-slate-500">{all.length} saved note{all.length === 1 ? '' : 's'}</p>
-                        </div>
-                        <History className="h-4 w-4 text-slate-400" />
-                      </div>
-
-                      <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
-                        {all.map((item, idx) => (
-                          <div key={idx} className="rounded-xl border border-slate-200 bg-white p-3.5">
-                            <p className="whitespace-pre-wrap text-sm leading-5 text-slate-800">{item.body}</p>
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                              <span>{item.created_at ? new Date(item.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'Initial note'}</span>
-                              {item.created_by_email && (
-                                <span className="max-w-[180px] truncate">{item.created_by_email}</span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                })()}
-              </aside>
-            </div>
-          </DialogContent>
+          </SheetContent>
         )}
-      </Dialog>
+      </Sheet>
 
       {/* ─── BULK EXCEL UPLOAD MODAL ────────────────────────────────────────────── */}
       {canAssignLeads && (
         <Dialog open={bulkOpen} onOpenChange={(open) => { setBulkOpen(open); if (!open) resetBulkState() }}>
-          <DialogContent className="flex max-h-[92vh] max-w-4xl flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 shadow-2xl sm:rounded-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 pr-14 sm:px-6 sm:pr-16">
+          <DialogContent className="crm-leads flex max-h-[92dvh] w-[calc(100%-2rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-xl border-[#EAEAEA] bg-white p-0 shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EAEAEA] px-5 py-4 pr-14 sm:px-6 sm:pr-16">
               <div className="flex items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-100">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
                   <FileSpreadsheet className="h-5 w-5" />
                 </span>
                 <div>
@@ -1253,7 +1137,7 @@ export function LeadsPage({
 
             <div className="space-y-5 overflow-y-auto p-5 sm:p-6">
               {/* Step 1: Download empty template */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+              <div className="rounded-xl border border-[#EAEAEA] bg-slate-50/70 p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">1. Download empty Excel template</p>
@@ -1267,7 +1151,7 @@ export function LeadsPage({
                       downloadEmptyLeadsExcelTemplate()
                       toast.success('Empty Excel template downloaded.')
                     }}
-                    className="btn btn-outline btn-sm shrink-0 gap-2 border-indigo-200 bg-white text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"
+                    className="btn btn-outline btn-sm shrink-0 gap-2 border-[#EAEAEA] bg-white text-neutral-700 hover:border-[#D4D4D4] hover:bg-neutral-50"
                   >
                     <Download className="h-4 w-4" />
                     Download empty Excel (.xlsx)
@@ -1353,7 +1237,7 @@ export function LeadsPage({
                     )}
                   </div>
 
-                  <div className="max-h-60 overflow-auto rounded-xl border border-slate-200">
+                  <div className="max-h-60 overflow-auto rounded-xl border border-[#EAEAEA]">
                     <table className="table table-xs table-zebra">
                       <thead className="sticky top-0 bg-slate-100 text-[11px] text-slate-600">
                         <tr>
@@ -1378,10 +1262,15 @@ export function LeadsPage({
                             <td className={row.contact_name ? 'text-slate-700' : 'font-semibold text-error'}>
                               {row.contact_name || 'Missing'}
                             </td>
-                            <td className="text-slate-600">{row.email || '—'}</td>
-                            <td className="text-slate-600">{row.phone || '—'}</td>
+                            <td className="font-medium text-[#245BB5]">{row.email || '—'}</td>
+                            <td className="font-mono tabular-nums text-neutral-600">{row.phone || '—'}</td>
                             <td className="text-slate-600">{row.city_location || '—'}</td>
-                            <td className="text-slate-600">{row.source || 'Website'}</td>
+                            <td>
+                              <LeadSource
+                                lead={row}
+                                campaign={campaignNames.get(row.campaign || bulkDefaultCampaign) ?? row.campaign}
+                              />
+                            </td>
                             <td>
                               <span className="badge badge-ghost badge-xs">{row.status || 'NEW'}</span>
                             </td>
@@ -1398,7 +1287,7 @@ export function LeadsPage({
               )}
             </div>
 
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
+            <div className="flex flex-col-reverse gap-2 border-t border-[#EAEAEA] bg-slate-50 px-5 py-3.5 sm:flex-row sm:justify-end sm:px-6">
               <button
                 type="button"
                 onClick={() => { setBulkOpen(false); resetBulkState() }}
@@ -1411,7 +1300,7 @@ export function LeadsPage({
                 type="button"
                 onClick={handleBulkImport}
                 disabled={bulkUploading || bulkRows.length === 0 || bulkInvalidRowsCount > 0}
-                className="btn btn-primary btn-sm min-h-10 gap-2"
+                className={primaryAction}
               >
                 {bulkUploading ? <span className="loading loading-spinner loading-xs" /> : <Upload className="h-4 w-4" />}
                 {bulkUploading

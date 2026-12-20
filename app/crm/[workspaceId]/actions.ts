@@ -5,7 +5,6 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { getCrmAccess } from '@/utils/crm-access'
-import { any } from 'zod'
 import { recordCrmLeadPerformanceEvent } from '@/utils/crm-performance'
 import { invalidateCrmWorkspaceData } from '@/utils/crm-cache'
 
@@ -14,15 +13,12 @@ function revalidatePath(path: string) {
   nextRevalidatePath(path)
 }
 
-const validModules = ['leads', 'accounts', 'contacts', 'deals', 'activities', 'campaigns', 'automation_rules'] as const
+const validModules = ['leads', 'activities', 'campaigns', 'automation_rules'] as const
 type Module = typeof validModules[number]
-const tableByModule: Record<Module, string> = { leads: 'crm_leads', accounts: 'crm_accounts', contacts: 'crm_contacts', deals: 'crm_deals', activities: 'crm_activities', campaigns: 'crm_campaigns', automation_rules: 'crm_automation_rules' }
+const tableByModule: Record<Module, string> = { leads: 'crm_leads', activities: 'crm_activities', campaigns: 'crm_campaigns', automation_rules: 'crm_automation_rules' }
 const fieldsByModule: Record<Module, string[]> = {
   leads: ['company_name', 'contact_name', 'email', 'phone', 'source', 'status', 'next_follow_up', 'notes', 'owner_user_id', 'campaign_id'],
-  accounts: ['name', 'website', 'industry', 'phone', 'email', 'address', 'notes', 'owner_user_id'],
-  contacts: ['name', 'title', 'email', 'phone', 'account_id', 'notes', 'owner_user_id'],
-  deals: ['name', 'account_id', 'contact_id', 'lead_id', 'value', 'stage', 'probability', 'close_date', 'notes', 'owner_user_id'],
-  activities: ['kind', 'subject', 'details', 'due_at', 'reminder_at', 'completed_at', 'lead_id', 'contact_id', 'deal_id', 'owner_user_id'],
+  activities: ['kind', 'subject', 'details', 'due_at', 'reminder_at', 'completed_at', 'lead_id', 'owner_user_id'],
   campaigns: ['name', 'channel', 'status', 'start_date', 'end_date', 'budget', 'owner_user_id'],
   automation_rules: ['name', 'enabled', 'trigger_event', 'task_subject', 'days_after', 'owner_user_id'],
 }
@@ -79,19 +75,16 @@ async function createLeadFollowUps(admin: ReturnType<typeof createAdminClient>, 
   if (error) throw new Error(`Lead saved, but its automatic follow-up could not be created: ${error.message}`)
 }
 
-type CrmDataScope = 'overview' | 'leads' | 'accounts' | 'contacts' | 'deals' | 'activities' | 'campaigns' | 'automation' | 'reports' | 'search' | 'access'
+type CrmDataScope = 'overview' | 'leads' | 'activities' | 'campaigns' | 'automation' | 'reports' | 'search' | 'access'
 
 const dataScopes: Record<CrmDataScope, string[]> = {
-  overview: ['leads', 'activities', 'contacts', 'accounts', 'campaigns', 'members', 'notes'],
+  overview: ['leads', 'activities', 'campaigns', 'members', 'notes'],
   leads: ['leads', 'campaigns', 'notes', 'members'],
-  accounts: ['accounts'],
-  contacts: ['contacts', 'accounts'],
-  deals: ['deals', 'accounts', 'contacts', 'leads'],
   activities: ['activities'],
   campaigns: ['campaigns', 'members'],
   automation: ['rules'],
-  reports: ['leads', 'deals', 'activities', 'members'],
-  search: ['leads', 'accounts', 'contacts', 'deals', 'activities'],
+  reports: ['leads', 'activities', 'members'],
+  search: ['leads', 'activities'],
   access: [],
 }
 
@@ -106,25 +99,19 @@ const getCachedCrmWorkspaceData = unstable_cache(
       if (!canViewTeamLeads) query = query.eq('owner_user_id', viewerUserId)
       leadsQuery = query.order('updated_at', { ascending: false })
     }
-    const [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules] = await Promise.all([
+    const [leads, activities, campaigns, notes, members, rules] = await Promise.all([
       leadsQuery,
-      requested.has('accounts') ? admin.from('crm_accounts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-      requested.has('contacts') ? admin.from('crm_contacts').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
-      requested.has('deals') ? admin.from('crm_deals').select('*').eq('crm_workspace_id', crmWorkspaceId).order('updated_at', { ascending: false }) : Promise.resolve(empty),
       requested.has('activities') ? admin.from('crm_activities').select('*').eq('crm_workspace_id', crmWorkspaceId).order('due_at', { ascending: true }) : Promise.resolve(empty),
       requested.has('campaigns') ? admin.from('crm_campaigns').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
       requested.has('notes') ? admin.from('crm_notes').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
       requested.has('members') ? admin.from('crm_users').select('id, user_id, name, email, role, status').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: true }) : Promise.resolve(empty),
       requested.has('rules') ? admin.from('crm_automation_rules').select('*').eq('crm_workspace_id', crmWorkspaceId).order('created_at', { ascending: false }) : Promise.resolve(empty),
     ])
-    for (const result of [leads, accounts, contacts, deals, activities, campaigns, notes, members, rules]) {
+    for (const result of [leads, activities, campaigns, notes, members, rules]) {
       if (result.error) throw new Error(result.error.message)
     }
     return {
       leads: leads.data ?? [],
-      accounts: accounts.data ?? [],
-      contacts: contacts.data ?? [],
-      deals: deals.data ?? [],
       activities: activities.data ?? [],
       campaigns: campaigns.data ?? [],
       notes: notes.data ?? [],
@@ -149,10 +136,10 @@ export async function getCrmData(workspaceId: string, scope: CrmDataScope = 'ove
     return isManager(access) || activity.owner_user_id === user.id
   })
   const visible = {
-    leads: privateRows(rows.leads), accounts: privateRows(rows.accounts), contacts: privateRows(rows.contacts), deals: privateRows(rows.deals),
+    leads: privateRows(rows.leads),
     activities: visibleActivities.sort((a, b) => !a.due_at ? 1 : !b.due_at ? -1 : new Date(a.due_at).getTime() - new Date(b.due_at).getTime()),
   }
-  const allowedNotes = new Set([...visible.leads.map((row) => `LEAD:${row.id}`), ...visible.accounts.map((row) => `ACCOUNT:${row.id}`), ...visible.contacts.map((row) => `CONTACT:${row.id}`), ...visible.deals.map((row) => `DEAL:${row.id}`)])
+  const allowedNotes = new Set(visible.leads.map((row) => `LEAD:${row.id}`))
   return {
     ...visible, campaigns: rows.campaigns,
     notes: rows.notes.filter((note: any) => allowedNotes.has(`${note.parent_type}:${note.parent_id}`)), members: rows.members, rules: access.isSuperAdmin ? rows.rules : [],
@@ -166,7 +153,6 @@ export async function createCrmRecord(workspaceId: string, module: Module, paylo
   // Only block campaigns for plain sales reps (not workspace owners or managers)
   if (module === 'campaigns' && !access.isSuperAdmin && !isManager(access)) throw new Error('Only sales managers can manage campaigns.')
   const values = cleanPayload(module, payload, user.id, access, true)
-  if (module === 'leads' && values.status === 'CONVERTED') throw new Error('Create a lead first, then use lead conversion to open an opportunity.')
   const { data, error } = await supabase.from(tableByModule[module]).insert(values).select('*').single()
   if (error) throw new Error(error.message)
 
@@ -175,7 +161,7 @@ export async function createCrmRecord(workspaceId: string, module: Module, paylo
     await recordCrmLeadPerformanceEvent(admin, { workspaceId: access.crmWorkspaceId, leadId: data.id, actorUserId: user.id, eventType: 'ASSIGNED', assignedToUserId: data.owner_user_id ?? user.id })
   }
   revalidatePath(`/crm/${workspaceId}`)
-  if (module === 'leads') revalidatePath(`/crm/${workspaceId}/performance`)
+  if (module === 'leads') revalidatePath(`/crm/${workspaceId}/reports`)
   return data
 }
 
@@ -186,7 +172,6 @@ export async function updateCrmRecord(workspaceId: string, module: Module, id: s
   const { data: current, error: readError } = await admin.from(tableByModule[module]).select('*').eq('crm_workspace_id', access.crmWorkspaceId).eq('id', id).maybeSingle()
   if (readError || !current) throw new Error(readError?.message ?? 'This record no longer exists.')
   if (!canEditRecord(access, user.id, current.owner_user_id)) throw new Error('You can only edit records assigned to you.')
-  if (module === 'leads' && payload.status === 'CONVERTED') throw new Error('Use the lead conversion action to create its account, contact, and deal.')
   const values = cleanPayload(module, payload, user.id, access)
   if (!isManager(access) && current.owner_user_id == null && fieldsByModule[module].includes('owner_user_id')) values.owner_user_id = user.id
   if (module === 'leads') { values.updated_by = user.id; values.updated_by_email = user.email ?? null }
@@ -202,7 +187,7 @@ export async function updateCrmRecord(workspaceId: string, module: Module, id: s
     }
   }
   revalidatePath(`/crm/${workspaceId}`)
-  if (module === 'leads') revalidatePath(`/crm/${workspaceId}/performance`)
+  if (module === 'leads') revalidatePath(`/crm/${workspaceId}/reports`)
 }
 
 export async function deleteCrmRecord(workspaceId: string, module: Module, id: string) {
@@ -218,30 +203,10 @@ export async function deleteCrmRecord(workspaceId: string, module: Module, id: s
   revalidatePath(`/crm/${workspaceId}`)
 }
 
-export async function convertCrmLeadToDeal(workspaceId: string, leadId: string, dealName: string, dealValue: number) {
-  const { user, access, admin } = await requireCrmAccess(workspaceId)
-  const { data: lead, error } = await admin.from('crm_leads').select('*').eq('crm_workspace_id', access.crmWorkspaceId).eq('id', leadId).maybeSingle()
-  if (error || !lead) throw new Error(error?.message ?? 'Lead not found.')
-  if (lead.status === 'CONVERTED') throw new Error('This lead was already converted.')
-  if (!canEditRecord(access, user.id, lead.owner_user_id)) throw new Error('You can only convert leads assigned to you.')
-  const { data: account, error: accountError } = await admin.from('crm_accounts').insert({ crm_workspace_id: access.crmWorkspaceId, name: lead.company_name, phone: lead.phone, email: lead.email, owner_user_id: lead.owner_user_id ?? user.id, created_by: user.id }).select('id').single()
-  if (accountError) throw new Error(accountError.message)
-  const { data: contact, error: contactError } = await admin.from('crm_contacts').insert({ crm_workspace_id: access.crmWorkspaceId, name: lead.contact_name, email: lead.email, phone: lead.phone, account_id: account.id, lead_id: lead.id, owner_user_id: lead.owner_user_id ?? user.id, created_by: user.id }).select('id').single()
-  if (contactError) throw new Error(contactError.message)
-  const { error: dealError } = await admin.from('crm_deals').insert({ crm_workspace_id: access.crmWorkspaceId, name: dealName.trim() || `${lead.company_name} opportunity`, account_id: account.id, contact_id: contact.id, lead_id: lead.id, value: Math.max(0, Number(dealValue) || 0), stage: 'QUALIFICATION', probability: 20, owner_user_id: lead.owner_user_id ?? user.id, created_by: user.id })
-  if (dealError) throw new Error(dealError.message)
-  const { error: closeError } = await admin.from('crm_leads').update({ status: 'CONVERTED', owner_user_id: lead.owner_user_id ?? user.id, updated_by: user.id, updated_by_email: user.email ?? null }).eq('crm_workspace_id', access.crmWorkspaceId).eq('id', lead.id)
-  if (closeError) throw new Error(closeError.message)
-  await recordCrmLeadPerformanceEvent(admin, { workspaceId: access.crmWorkspaceId, leadId: lead.id, actorUserId: user.id, eventType: 'CLOSED', assignedToUserId: lead.owner_user_id ?? user.id, status: 'CONVERTED' })
-  revalidatePath(`/crm/${workspaceId}`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
-}
-
 export async function createCrmNote(workspaceId: string, parentType: string, parentId: string, body: string) {
   const { user, access, admin } = await requireCrmAccess(workspaceId)
-  if (!['LEAD', 'CONTACT', 'ACCOUNT', 'DEAL'].includes(parentType) || !body.trim()) throw new Error('Add a note to a valid record.')
-  const table = ({ LEAD: 'crm_leads', CONTACT: 'crm_contacts', ACCOUNT: 'crm_accounts', DEAL: 'crm_deals' } as Record<string, string>)[parentType]
-  const { data: parent } = await admin.from(table!).select('id, owner_user_id').eq('crm_workspace_id', access.crmWorkspaceId).eq('id', parentId).maybeSingle()
+  if (parentType !== 'LEAD' || !body.trim()) throw new Error('Add a note to a valid lead.')
+  const { data: parent } = await admin.from('crm_leads').select('id, owner_user_id').eq('crm_workspace_id', access.crmWorkspaceId).eq('id', parentId).maybeSingle()
   if (!parent || !canEditRecord(access, user.id, parent.owner_user_id)) throw new Error('You cannot add notes to this record.')
   const { error } = await admin.from('crm_notes').insert({ crm_workspace_id: access.crmWorkspaceId, parent_type: parentType, parent_id: parentId, body: body.trim(), created_by: user.id, created_by_email: user.email ?? null })
   if (error) throw new Error(error.message)
@@ -265,7 +230,7 @@ export async function importCrmLeads(workspaceId: string, rows: Record<string, s
   await createLeadFollowUps(admin, user.id, created ?? [])
   await Promise.all((created ?? []).map((lead: any) => recordCrmLeadPerformanceEvent(admin, { workspaceId: access.crmWorkspaceId, leadId: lead.id, actorUserId: user.id, eventType: 'ASSIGNED', assignedToUserId: lead.owner_user_id })))
   revalidatePath(`/crm/${workspaceId}`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
   return values.length
 }
 

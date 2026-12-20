@@ -2,6 +2,141 @@
 @import "tailwindcss";
 @config "../tailwind.config.js";
 
+html,
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.crm-shell {
+  background: #FAFAFA;
+}
+
+.crm-loading-wave {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+/* A single moving highlight keeps all placeholders in sync. */
+@media (prefers-reduced-motion: no-preference) {
+  .crm-loading-wave::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset: -15% auto -15% 0;
+    width: 74%;
+    background:
+      radial-gradient(ellipse 32% 98% at 52% 48%, rgb(255 255 255 / 94%), rgb(255 255 255 / 52%) 52%, transparent 100%),
+      radial-gradient(ellipse 13% 70% at 23% 65%, rgb(255 255 255 / 62%), transparent 100%),
+      linear-gradient(90deg, transparent 12%, rgb(188 219 255 / 15%) 38%, transparent 79%);
+    animation: crm-loading-sweep 1.85s ease-in-out infinite;
+  }
+}
+
+@keyframes crm-loading-sweep {
+  from { transform: translate3d(-130%, 0, 0) skewX(-12deg); }
+  to { transform: translate3d(165%, 0, 0) skewX(-12deg); }
+}
+
+.crm-sidebar :is(a, button):focus-visible {
+  outline: 2px solid #0755B2;
+  outline-offset: -2px;
+}
+
+@media (width >= 64rem) {
+  /* The drawer reserves the rail width, so expanding it never moves the workspace. */
+  .crm-sidebar {
+    box-shadow: 10px 0 28px -12px rgb(22 54 98 / 18%);
+  }
+
+  .crm-sidebar:not(:hover):not(:has(:focus-visible)) {
+    width: 88px;
+    box-shadow: none;
+
+    .crm-sidebar-logo {
+      width: 76px;
+    }
+
+    .crm-sidebar-heading {
+      display: none;
+    }
+
+    .crm-sidebar-label {
+      opacity: 0;
+    }
+
+    .crm-sidebar-icon {
+      width: 63px;
+      max-width: 100%;
+    }
+
+    .crm-sidebar-count {
+      top: 0;
+      right: 2px;
+      height: 17px;
+      min-width: 17px;
+      padding-inline: 4px;
+      font-size: 9px;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .crm-sidebar-logo,
+    .crm-sidebar-icon {
+      transition: width 200ms ease-out;
+    }
+
+    .crm-sidebar-label {
+      transition: opacity 120ms ease-out;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .crm-shell .drawer-side > .crm-sidebar {
+      transition: none;
+    }
+  }
+}
+
+.crm-leads {
+  color: #171717;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.crm-leads, .crm-overview) .font-mono {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-overview :is(a, button):focus-visible {
+  outline: 2px solid #245BB5;
+  outline-offset: -2px;
+}
+
+.crm-leads :where(input:not([type="checkbox"]), select, textarea) {
+  border-color: #EAEAEA;
+  color: #171717;
+}
+
+.crm-leads :where(input:not([type="checkbox"]), select, textarea):hover {
+  border-color: #D4D4D4;
+}
+
+.crm-leads :where(input, select, textarea, button, a, [role="combobox"]):focus-visible {
+  outline: 2px solid #D4D4D4;
+  outline-offset: 2px;
+}
+
+.crm-leads :where(button:not(:disabled), [role="combobox"]:not(:disabled)) {
+  cursor: pointer;
+}
+
+.crm-leads :where(button, a, input, textarea, select) {
+  scroll-margin-block: 3rem;
+}
+
 @plugin "daisyui" {
   themes: light --default;
   include: drawer, menu, button, badge, card, stat, table, input, textarea, avatar, link, alert;

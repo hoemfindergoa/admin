@@ -5,31 +5,18 @@ import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { getCrmAccess } from '@/utils/crm-access'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { calculateFranchiseFee } from '@/utils/franchise-fee'
 import { FRANCHISE_KIT_COSTS, FRANCHISE_MODELS, FRANCHISE_PAYMENT_MODES, FRANCHISE_STATUSES, INDIAN_STATES_AND_TERRITORIES } from '@/utils/franchise-options'
 
 function getOptionalFranchiseDetails(formData: FormData) {
-  const textFields = [
-    'franchise_month', 'model', 'status', 'closure_by', 'city', 'state', 'authorization_code', 'gst_number',
-    'client_name', 'client_number', 'confirmation', 'transaction_details', 'manager_name',
-  ] as const
-  const dateFields = ['payment_date', 'transaction_date'] as const
-  const amountFields = [
-    'franchise_fee', 'gst', 'total_franchise_fee', 'amount_received', 'incentive_amount', 'manager_amount',
-    ...FRANCHISE_KIT_COSTS.map((field) => field.name),
-  ] as const
-
+  const textFields = ['model', 'status', 'closure_by', 'city', 'state', 'authorization_code', 'gst_number'] as const
   const details: Record<string, any> = {}
   for (const field of textFields) {
     if (!formData.has(field)) continue
     const value = String(formData.get(field) ?? '').trim()
     details[field] = value || null
   }
-  for (const field of dateFields) {
-    if (!formData.has(field)) continue
-    const value = String(formData.get(field) ?? '').trim()
-    details[field] = value || null
-  }
-  for (const field of amountFields) {
+  for (const { name: field } of FRANCHISE_KIT_COSTS) {
     if (!formData.has(field)) continue
     const raw = String(formData.get(field) ?? '').trim()
     if (!raw) {
@@ -41,15 +28,9 @@ function getOptionalFranchiseDetails(formData: FormData) {
     details[field] = value
   }
 
-  if (formData.has('franchise_year')) {
-    const rawYear = String(formData.get('franchise_year') ?? '').trim()
-    if (!rawYear) {
-      details.franchise_year = null
-    } else {
-      const year = Number(rawYear)
-      if (!Number.isInteger(year) || year < 1900 || year > 9999) throw new Error('Year must be between 1900 and 9999.')
-      details.franchise_year = year
-    }
+  if (formData.has('franchise_fee')) {
+    const rawFee = String(formData.get('franchise_fee') ?? '').trim()
+    Object.assign(details, calculateFranchiseFee(rawFee ? Number(rawFee) : null))
   }
 
   if (formData.has('status')) {
@@ -75,7 +56,10 @@ function getOptionalFranchiseDetails(formData: FormData) {
 }
 
 function franchiseSetupSchemaError(error: { code?: string; message: string }) {
-  return error.code === '42703' || error.code === 'PGRST204' || (error.code === '23514' && error.message.includes('organizations_status_check'))
+  if (error.code === '23514' && error.message.includes('organizations_status_check')) {
+    return new Error('This database needs the franchise status update. Run schema_franchise_signup.sql in Supabase and retry.')
+  }
+  return error.code === '42703' || error.code === 'PGRST204'
     ? new Error('Franchise setup fields are not installed yet. Run schema_franchise_onboarding.sql in Supabase, then retry.')
     : new Error(error.message)
 }

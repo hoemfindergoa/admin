@@ -49,56 +49,64 @@ export function CrmRemindersPanel({
 
   if (activities.length === 0) {
     return (
-      <div className="flex min-h-36 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-5 text-center">
-        <Clock3 className="mb-2 h-5 w-5 text-slate-400" />
-        <p className="text-sm font-medium text-slate-700">You’re all caught up</p>
-        <p className="mt-1 text-xs text-slate-500">Reminders you schedule on leads will show up here.</p>
+      <div className="flex min-h-44 flex-col items-center justify-center px-5 py-7 text-center">
+        <span className="mb-3 grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
+          <Check className="size-5" aria-hidden="true" />
+        </span>
+        <p className="text-sm font-medium text-[#171717]">You’re all caught up</p>
+        <p className="mt-1 max-w-64 text-xs leading-5 text-neutral-500">Reminders you schedule on leads will show up here.</p>
       </div>
     )
   }
 
   return (
-    <div className="space-y-3">
-      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{error}</p>}
-      {activities.map((item) => {
-        const scheduledAt = item.reminder_at ?? item.due_at
-        const overdue = !!scheduledAt && new Date(scheduledAt).getTime() < Date.now()
-        return (
-          <article key={item.id} className="rounded-xl border border-slate-200 bg-white p-3.5 transition-colors hover:border-slate-300">
-            <div className="flex items-start gap-3">
-              <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${overdue ? 'bg-rose-50 text-rose-700' : 'bg-indigo-50 text-indigo-700'}`}>
-                <Clock3 className="h-4 w-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-sm font-semibold text-slate-900">{item.subject}</p>
-                {item.lead_id && leadNames[item.lead_id] && <p className="mt-0.5 truncate text-xs text-slate-600">{leadNames[item.lead_id]}</p>}
-                {item.details && <p className="mt-1 line-clamp-2 text-xs leading-5 text-slate-500">{item.details}</p>}
-                {scheduledAt && (
-                  <p className={`mt-2 text-xs font-medium ${overdue ? 'text-rose-700' : 'text-slate-500'}`}>
-                    {overdue ? 'Overdue · ' : ''}{new Date(scheduledAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
-                  </p>
+    <div className="@container">
+      {error && <p role="alert" className="mx-4 mt-3 rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 sm:mx-5">{error}</p>}
+      <div className="divide-y divide-neutral-100">
+        {activities.map((item) => {
+          const scheduledAt = item.reminder_at ?? item.due_at
+          const overdue = !!scheduledAt && new Date(scheduledAt).getTime() < Date.now()
+          const saving = pendingId === item.id
+          return (
+            <article key={item.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5 px-4 py-3 transition-colors hover:bg-[#FAFAFA] sm:px-5">
+              <div className="col-span-2 min-w-0 @min-[380px]:col-span-1">
+                <h3 className="break-words text-[13px] font-semibold leading-5 tracking-tight">{item.subject}</h3>
+                {item.lead_id && leadNames[item.lead_id] && (
+                  <p className="mt-0.5 truncate text-xs text-neutral-600" title={leadNames[item.lead_id]}>{leadNames[item.lead_id]}</p>
                 )}
               </div>
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-              {item.lead_id ? (
-                <a href={`/crm/${workspaceId}/leads`} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                  Open lead <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : <span />}
               <button
                 type="button"
-                disabled={pending || pendingId === item.id}
+                disabled={pending || saving}
                 onClick={() => markDone(item.id)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-1 disabled:cursor-wait disabled:opacity-60"
+                className="order-last col-start-2 inline-flex h-8 min-w-[102px] cursor-pointer items-center justify-center gap-1.5 justify-self-end whitespace-nowrap rounded-lg border border-[#EAEAEA] bg-white px-2.5 text-xs font-medium text-neutral-700 transition-colors hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800 disabled:cursor-wait disabled:opacity-60 @min-[380px]:order-none"
               >
-                <Check className="h-3.5 w-3.5" />
-                {pendingId === item.id ? 'Saving…' : 'Mark done'}
+                {saving ? (
+                  <span className="size-3.5 animate-spin rounded-full border-2 border-emerald-600 border-r-transparent motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Check className="size-3.5 text-emerald-700" aria-hidden="true" />
+                )}
+                {saving ? 'Saving…' : 'Mark done'}
               </button>
-            </div>
-          </article>
-        )
-      })}
+              {item.details && (
+                <p className="col-span-2 line-clamp-2 break-words text-xs leading-[18px] text-neutral-500" title={item.details}>{item.details}</p>
+              )}
+              {scheduledAt && (
+                <time dateTime={scheduledAt} className={`col-span-2 inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-medium @min-[380px]:col-span-1 @min-[380px]:self-center ${overdue ? 'text-rose-700' : 'text-amber-800'}`}>
+                  <Clock3 className="size-3.5 shrink-0" aria-hidden="true" />
+                  {overdue && <span>Overdue</span>}
+                  <span className="font-mono">{new Date(scheduledAt).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                </time>
+              )}
+              {item.lead_id && (
+                <a href={`/crm/${workspaceId}/leads`} className="inline-flex min-h-7 items-center gap-1.5 justify-self-start rounded text-xs font-medium text-[#245BB5] underline-offset-4 hover:underline @min-[380px]:col-start-2 @min-[380px]:justify-self-end">
+                  Open lead <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              )}
+            </article>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -43,6 +43,7 @@ export const metadata = {
 }
 
 import { Inter } from 'next/font/google'
+import { GeistMono } from 'geist/font/mono'
 const inter = Inter({ subsets: ['latin'] })
 
 export default function RootLayout({
@@ -51,7 +52,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" suppressHydrationWarning className={inter.className}>
+    <html lang="en" suppressHydrationWarning className={`${inter.className} ${GeistMono.variable}`}>
       <head>
       </head>
       <body>

@@ -92,7 +92,7 @@ export async function addLead(workspaceId: string, formData: FormData) {
 
   revalidatePath(`/crm/${workspaceId}`)
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
 }
 
 const VALID_BULK_LEAD_STATUSES = ['NEW', 'CONTACTED', 'RNR', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION', 'WON', 'LOST']
@@ -355,7 +355,7 @@ export async function bulkImportLeads(
 
     revalidatePath(`/crm/${workspaceId}`)
     revalidatePath(`/crm/${workspaceId}/leads`)
-    revalidatePath(`/crm/${workspaceId}/performance`)
+    revalidatePath(`/crm/${workspaceId}/reports`)
     return { ok: true, importedCount: created.length, unmatchedAssignees: [...unmatchedAssignees.values()] }
   } catch (err) {
     console.error('[bulkImportLeads] Unexpected error:', err)
@@ -393,7 +393,7 @@ export async function updateLeadStatus(workspaceId: string, leadId: string, stat
   }
   revalidatePath(`/crm/${workspaceId}`)
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
 }
 
 export async function bulkUpdateLeadStatus(workspaceId: string, leadIds: string[], status: string) {
@@ -453,7 +453,7 @@ export async function bulkUpdateLeadStatus(workspaceId: string, leadIds: string[
 
   revalidatePath(`/crm/${workspaceId}`)
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
   return { updatedCount: changedLeads.length }
 }
 
@@ -498,7 +498,7 @@ export async function assignLead(workspaceId: string, leadId: string, ownerUserI
   }
 
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
 }
 
 export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ownerUserId: string) {
@@ -575,7 +575,7 @@ export async function bulkAssignLeads(workspaceId: string, leadIds: string[], ow
 
   revalidatePath(`/crm/${workspaceId}`)
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
   return { updatedCount: changedLeads.length }
 }
 
@@ -621,7 +621,7 @@ export async function bulkArchiveLeads(workspaceId: string, leadIds: string[]) {
 
   revalidatePath(`/crm/${workspaceId}`)
   revalidatePath(`/crm/${workspaceId}/leads`)
-  revalidatePath(`/crm/${workspaceId}/performance`)
+  revalidatePath(`/crm/${workspaceId}/reports`)
   return { updatedCount: activeLeadIds.length }
 }
 

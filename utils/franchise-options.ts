@@ -1,3 +1,11 @@
+export const LITTLE_DREAMERS_BRAND = 'Little Dreamers at Cambridge'
+
+// Existing records may still carry the shorter name until their next edit.
+export function franchiseBrandName(brand?: string | null) {
+  if (!brand) return ''
+  return /^little\s+dreamers(?:\s+at\s+cambridge)?$/i.test(brand.trim()) ? LITTLE_DREAMERS_BRAND : brand
+}
+
 export const FRANCHISE_MODELS = [
   'PRESCHOOL (PLAYWAY)',
   'PRESCHOOL (MONTESSORI)',
@@ -5,6 +13,7 @@ export const FRANCHISE_MODELS = [
 ] as const
 
 export const FRANCHISE_STATUSES = [
+  { value: 'SIGNUP', label: 'Signup' },
   { value: 'WORK_IN_PROGRESS', label: 'Work in progress' },
   { value: 'OPERATIONAL', label: 'Operational' },
   { value: 'CLOSED', label: 'Closed' },

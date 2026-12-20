@@ -2,27 +2,12 @@
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Loader2, Store } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-  SheetFooter,
-  SheetClose,
-} from '@/components/ui/sheet'
+import { FranchiseIdentityFields } from '@/components/franchise-identity-fields'
+import { Sheet, SheetClose, SheetTrigger } from '@/components/ui/sheet'
+import { schoolForm, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
+import { cn } from '@/lib/utils'
 import { createOrganization } from '@/app/dashboard/actions'
 import { FranchiseSetupFields } from '@/components/franchise-setup-fields'
 import { toast } from 'sonner'
@@ -64,91 +49,39 @@ export function CreateFranchiseSheet({ trigger }: CreateFranchiseSheetProps) {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         {trigger ?? (
-          <Button className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm font-semibold rounded-lg h-10 px-4">
-            <Plus className="w-4 h-4" />
+          <Button className={schoolForm.primary}>
+            <Plus aria-hidden="true" className="size-4" />
             Create Franchise
           </Button>
         )}
       </SheetTrigger>
 
-      <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto bg-zinc-50 p-0 flex flex-col">
-        <SheetHeader className="p-6 bg-white border-b border-zinc-100 shrink-0">
-          <SheetTitle className="text-xl flex items-center gap-2">
-            <Store className="w-5 h-5 text-indigo-600" />
-            Create New Franchise
-          </SheetTitle>
-          <SheetDescription>
-            Enter the details for your new school branch. You can update these settings later.
-          </SheetDescription>
-        </SheetHeader>
-
-        <form ref={formRef} onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="sf-name" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-              Franchise Name <span className="text-rose-500">*</span>
-            </Label>
-            <Input
-              id="sf-name"
-              name="name"
-              required
-              placeholder="e.g. Dheeraj Playschool - North Branch"
-              disabled={isPending}
-              className="h-10"
-            />
+      <SchoolSheetContent
+        title="Create franchise"
+        description="You can edit these details later."
+      >
+        <form ref={formRef} onSubmit={handleSubmit} aria-busy={isPending} className="flex min-h-0 flex-1 flex-col">
+          <div className={schoolForm.scrollBody}>
+            <FranchiseIdentityFields key={`identity-${setupResetKey}`} idPrefix="sf" disabled={isPending} />
+            <FranchiseSetupFields key={setupResetKey} idPrefix="sf" disabled={isPending} requirePartner layout="sheet" />
           </div>
 
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="sf-franchise_brand" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-              Franchise Brand
-            </Label>
-            <Select name="franchise_brand" disabled={isPending}>
-              <SelectTrigger className="h-10">
-                <SelectValue placeholder="Select Franchise Brand" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Little dreamers">Little dreamers</SelectItem>
-                <SelectItem value="Motherhood">Motherhood</SelectItem>
-                <SelectItem value="best pre school">Best pre school</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2 p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm">
-            <Label htmlFor="sf-logo" className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-              Franchise Logo
-            </Label>
-            <Input
-              id="sf-logo"
-              name="logo_file"
-              type="file"
-              accept="image/*"
-              disabled={isPending}
-              className="cursor-pointer file:text-indigo-600 file:bg-indigo-50 file:rounded-md file:border-0 file:px-3 file:py-1 file:mr-3 h-11 py-2"
-            />
-            <p className="text-[11px] text-zinc-500 font-medium mt-1">Upload a square image (PNG/JPG) for best results.</p>
-          </div>
-
-          <FranchiseSetupFields key={setupResetKey} idPrefix="sf" disabled={isPending} requirePartner />
-
-          {error && (
-            <p className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 font-medium">
-              {error}
+          <SchoolSheetFooter error={error}>
+            <p className="mr-auto hidden text-xs text-slate-500 min-[440px]:block">
+              <span className="text-rose-600">*</span> Required fields
             </p>
-          )}
-
-          <div className="pt-6 border-t border-zinc-100 flex gap-3 justify-end pb-4">
             <SheetClose asChild>
-              <Button type="button" variant="outline" className="h-11 rounded-xl" disabled={isPending}>
+              <Button type="button" variant="outline" className={schoolForm.secondary} disabled={isPending}>
                 Cancel
               </Button>
             </SheetClose>
-            <Button type="submit" disabled={isPending} className="h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm gap-2 font-semibold">
-              {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+            <Button type="submit" disabled={isPending} className={cn(schoolForm.primary, 'min-w-0 flex-1 min-[440px]:min-w-40 min-[440px]:flex-none')}>
+              {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Plus aria-hidden="true" className="size-4" />}
               {isPending ? 'Creating…' : 'Create Franchise'}
             </Button>
-          </div>
+          </SchoolSheetFooter>
         </form>
-      </SheetContent>
+      </SchoolSheetContent>
     </Sheet>
   )
 }

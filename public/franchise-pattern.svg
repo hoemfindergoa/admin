@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="476" viewBox="0 0 760 476" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <path id="spark" d="M0-9Q1-1 8 0Q1 1 0 9Q-1 1-8 0Q-1-1 0-9Z"/>
+    <path id="star" d="M0-13L4-4L14-3L7 4L9 14L0 9L-9 14L-7 4L-14-3L-4-4Z"/>
+  </defs>
+
+  <g stroke="#3A70BF" transform="translate(80 66) rotate(-16)">
+    <path d="M0-11Q-12-22-32-19V16Q-14 13 0 23Q14 13 32 16V-19Q12-22 0-11V23Z"/>
+    <path d="M-24-10Q-14-11-7-6M-24-1Q-14-2-7 3M8-6Q16-11 24-10M8 3Q16-2 24-1"/>
+  </g>
+  <g stroke="#148B74" transform="translate(309 125) rotate(26)">
+    <rect x="-22" y="-22" width="44" height="44" rx="9"/>
+    <path d="M-10 11L-1-11H1L10 11M-7 4H7"/>
+  </g>
+  <g stroke="#9462C6" transform="translate(582 62) rotate(-23)">
+    <circle r="19"/>
+    <path d="M-18-6C-42-5-45 8 0 8S42-5 18-6"/>
+    <use href="#spark" x="36" y="-22"/>
+  </g>
+  <g stroke="#D5962F" transform="translate(690 230) rotate(40)">
+    <path d="M-9-25A5 5 0 0 1-4-30H4A5 5 0 0 1 9-25V16L0 32L-9 16Z"/>
+    <path d="M-9-19H9M-9-14H9M0-14V15M-9 16L-5 13L0 16L5 13L9 16M-3 26H3"/>
+  </g>
+  <g stroke="#3A70BF" transform="translate(437 278) rotate(10)">
+    <path d="M0-33L25-10L0 23L-25-10ZM0-33V23M-25-10H25"/>
+    <path d="M0 23C-21 46 23 37 4 61M2 42L12 37L10 48ZM1 42L-8 37L-8 47Z"/>
+  </g>
+  <g transform="translate(163 326) rotate(-10)">
+    <path d="M-32 7A32 32 0 0 1 32 7" stroke="#D26482"/>
+    <path d="M-24 7A24 24 0 0 1 24 7" stroke="#DC982C"/>
+    <path d="M-16 7A16 16 0 0 1 16 7" stroke="#148B74"/>
+    <path d="M-34 18Q-45 17-39 9Q-32 4-26 9Q-17 2-10 10Q-5 19-18 18ZM13 18Q4 15 10 9Q14 5 20 9Q29 0 35 9Q47 9 41 17L35 18Z" stroke="#3A70BF"/>
+  </g>
+  <use href="#star" stroke="#E69A20" transform="translate(224 40) rotate(-12)"/>
+  <use href="#star" stroke="#169678" transform="translate(546 399) rotate(24)"/>
+  <use href="#star" stroke="#D26482" transform="translate(64 222) rotate(16) scale(.7)"/>
+  <g stroke="#3A70BF">
+    <use href="#spark" x="649" y="350"/>
+    <use href="#spark" x="342" y="417"/>
+    <circle cx="233" cy="187" r="5"/>
+    <circle cx="687" cy="96" r="4"/>
+    <circle cx="54" cy="402" r="4"/>
+  </g>
+  <g stroke="#CE8926">
+    <use href="#spark" x="554" y="184"/>
+    <use href="#spark" x="278" y="312"/>
+    <circle cx="713" cy="424" r="5"/>
+    <circle cx="434" cy="105" r="4"/>
+  </g>
+</svg>

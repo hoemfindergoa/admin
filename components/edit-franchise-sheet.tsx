@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useTransition, useRef } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Banknote, Building2, Loader2, Settings, Store } from 'lucide-react'
+import { Banknote, BookOpen, Building2, Check, Contact, Loader2, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,15 +14,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-  SheetClose,
-} from '@/components/ui/sheet'
+import { Sheet, SheetClose, SheetTrigger } from '@/components/ui/sheet'
+import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
+import { FranchiseIdentityFields } from '@/components/franchise-identity-fields'
+import { cn } from '@/lib/utils'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { updateOrganization, deleteOrganization } from '@/app/dashboard/actions'
 import { FranchiseSetupFields } from '@/components/franchise-setup-fields'
@@ -31,7 +26,9 @@ import { FranchiseFeePaymentsSection } from '@/components/franchise-fee-payments
 import { FranchiseCommercialFields } from '@/components/franchise-commercial-fields'
 import { toast } from 'sonner'
 
-interface Org {
+const tabClass = 'h-full cursor-pointer gap-2 rounded-none border-b-2 border-transparent px-0 text-[13px] font-medium text-slate-500 hover:text-slate-900 focus-visible:ring-inset focus-visible:ring-blue-500 data-[state=active]:border-[#1556ad] data-[state=active]:bg-white data-[state=active]:text-[#1556ad] data-[state=active]:shadow-none'
+
+export interface Franchise {
   id: string
   name: string
   franchise_brand?: string | null
@@ -44,9 +41,6 @@ interface Org {
   address?: string | null
   logo_url?: string | null
   status?: string | null
-  franchise_month?: string | null
-  franchise_year?: number | null
-  payment_date?: string | null
   model?: string | null
   closure_by?: string | null
   city?: string | null
@@ -61,22 +55,11 @@ interface Org {
   kit_cost_grade_1_to_5?: number | null
   kit_cost_grade_6_to_8?: number | null
   kit_cost_grade_9_to_12?: number | null
-  client_name?: string | null
-  client_number?: string | null
   franchise_fee?: number | null
-  gst?: number | null
-  total_franchise_fee?: number | null
-  amount_received?: number | null
-  confirmation?: string | null
-  transaction_details?: string | null
-  incentive_amount?: number | null
-  transaction_date?: string | null
-  manager_name?: string | null
-  manager_amount?: number | null
 }
 
 interface EditFranchiseSheetProps {
-  org: Org
+  org: Franchise
   trigger?: React.ReactNode
 }
 
@@ -132,271 +115,170 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        {trigger ? (
-          trigger
-        ) : (
-          <Button variant="ghost" size="icon" className="shrink-0 -mt-2 -mr-2 text-zinc-400 hover:text-indigo-600">
-            <Settings className="w-5 h-5" />
-            <span className="sr-only">Settings</span>
+        {trigger ?? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Edit ${org.name}`}
+            title="Edit franchise"
+            className="size-9 shrink-0 cursor-pointer rounded-[9px] border border-slate-200 bg-white text-slate-500 shadow-xs hover:border-blue-200 hover:bg-blue-50 hover:text-[#1556ad] focus-visible:ring-blue-600"
+          >
+            <Pencil aria-hidden="true" className="size-4" />
           </Button>
         )}
       </SheetTrigger>
 
-      <SheetContent side="right" className="flex h-full w-full flex-col overflow-hidden bg-slate-50 p-0 sm:max-w-2xl">
-        <SheetHeader className="shrink-0 border-b border-slate-200 bg-white px-5 py-4 text-left sm:px-6">
-          <div className="flex items-center gap-3 pr-8">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700">
-              <Store className="h-5 w-5" />
-            </span>
-            <div className="min-w-0">
-              <SheetTitle className="text-lg font-semibold tracking-tight text-slate-900">Franchise settings</SheetTitle>
-              <SheetDescription className="mt-0.5 truncate text-sm text-slate-500">Manage {org.name}, school details, and fee payments.</SheetDescription>
-            </div>
-          </div>
-        </SheetHeader>
+      <SchoolSheetContent title="Edit franchise" description={org.name}>
+        <Tabs defaultValue="details" className="flex min-h-0 flex-1 flex-col">
+          <TabsList aria-label="Franchise settings sections" className="h-12 shrink-0 justify-start gap-5 rounded-none border-b border-slate-200 bg-white px-5 py-0 min-[520px]:gap-7 min-[520px]:px-7">
+            <TabsTrigger value="details" className={tabClass}>
+              <Building2 aria-hidden="true" className="size-4" />
+              Franchise details
+            </TabsTrigger>
+            <TabsTrigger value="payments" className={tabClass}>
+              <Banknote aria-hidden="true" className="size-4" /> Fee payments
+            </TabsTrigger>
+          </TabsList>
 
-        <Tabs defaultValue="details" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
-            <TabsList aria-label="Franchise settings sections" className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
-              <TabsTrigger value="details" className="min-h-10 gap-2 rounded-md text-sm font-medium text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm">
-                <Building2 className="h-4 w-4" /> Franchise details
-              </TabsTrigger>
-              <TabsTrigger value="payments" className="min-h-10 gap-2 rounded-md text-sm font-medium text-slate-600 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm">
-                <Banknote className="h-4 w-4" /> Fee payments
-              </TabsTrigger>
-            </TabsList>
-          </div>
+          <TabsContent forceMount value="details" className="mt-0 flex min-h-0 flex-1 flex-col focus-visible:ring-inset focus-visible:ring-blue-500 data-[state=inactive]:hidden">
+            <form onSubmit={handleSubmit} aria-busy={isPending} className="flex min-h-0 flex-1 flex-col">
+              <div className={schoolForm.scrollBody}>
+                <FranchiseIdentityFields idPrefix="ef" disabled={isPending} values={org} />
+                <input type="hidden" name="logo_url" value={org.logo_url || ''} />
 
-          <TabsContent forceMount value="details" className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
-            <form onSubmit={handleSubmit} className="space-y-4 p-4 pb-0 sm:p-6 sm:pb-0">
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-            <Label htmlFor="ef-name" className="text-sm font-medium text-slate-700">
-              Franchise Name <span className="text-rose-500">*</span>
-            </Label>
-            <Input
-              id="ef-name"
-              name="name"
-              required
-              defaultValue={org.name}
-              disabled={isPending}
-              className="h-10"
-            />
-          </div>
+                <SchoolFormSection icon={BookOpen} tone="violet" title="Academics">
+                  <div className={schoolForm.grid}>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-affiliation" className={schoolForm.label}>Affiliation / board</Label>
+                      {affiliationMode === 'select' ? (
+                        <Select
+                          name="affiliation"
+                          defaultValue={initialAffiliationMode === 'select' ? (org.affiliation || undefined) : undefined}
+                          disabled={isPending}
+                          onValueChange={(val) => {
+                            if (val === 'custom') {
+                              setAffiliationMode('custom')
+                            } else {
+                              setAffiliationValue(val)
+                            }
+                          }}
+                        >
+                          <SelectTrigger id="ef-affiliation" className={schoolForm.control}>
+                            <SelectValue placeholder="Select affiliation" />
+                          </SelectTrigger>
+                          <SelectContent className={schoolForm.menu}>
+                            <SelectItem value="CBSE">CBSE</SelectItem>
+                            <SelectItem value="ICSE">ICSE</SelectItem>
+                            <SelectItem value="State Board">State Board</SelectItem>
+                            <SelectItem value="custom" className="font-medium text-[#1556ad]">+ Enter custom affiliation</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <>
+                          <Input
+                            id="ef-affiliation"
+                            placeholder="Enter custom affiliation"
+                            value={affiliationValue}
+                            onChange={(e) => setAffiliationValue(e.target.value)}
+                            disabled={isPending}
+                            className={schoolForm.control}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setAffiliationMode('select')}
+                            className="cursor-pointer self-start text-xs font-medium text-[#1556ad] underline-offset-4 hover:underline focus-visible:outline-blue-600"
+                          >
+                            Select from existing
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-course_type" className={schoolForm.label}>Course type</Label>
+                      <Select name="course_type" defaultValue={org.course_type || undefined} disabled={isPending}>
+                        <SelectTrigger id="ef-course_type" className={schoolForm.control}>
+                          <SelectValue placeholder="Select course type" />
+                        </SelectTrigger>
+                        <SelectContent className={schoolForm.menu}>
+                          <SelectItem value="Pre Primary">Pre Primary</SelectItem>
+                          <SelectItem value="Primary">Primary</SelectItem>
+                          <SelectItem value="Middle School">Middle School</SelectItem>
+                          <SelectItem value="Secondary School">Secondary School</SelectItem>
+                          <SelectItem value="Senior Secondary School">Senior Secondary School</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-session_start_date" className={schoolForm.label}>Session start</Label>
+                      <Input type="date" id="ef-session_start_date" name="session_start_date" defaultValue={org.session_start_date ?? ''} disabled={isPending} className={schoolForm.control} />
+                    </div>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-session_end_date" className={schoolForm.label}>Session end</Label>
+                      <Input type="date" id="ef-session_end_date" name="session_end_date" defaultValue={org.session_end_date ?? ''} disabled={isPending} className={schoolForm.control} />
+                    </div>
+                  </div>
+                </SchoolFormSection>
 
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-            <Label htmlFor="ef-franchise_brand" className="text-sm font-medium text-slate-700">
-              Franchise Brand
-            </Label>
-            <Select name="franchise_brand" defaultValue={org.franchise_brand || undefined} disabled={isPending}>
-              <SelectTrigger className="h-10">
-                <SelectValue placeholder="Select Franchise Brand" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Little dreamers">Little dreamers</SelectItem>
-                <SelectItem value="Motherhood">Motherhood</SelectItem>
-                <SelectItem value="best pre school">Best pre school</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+                <SchoolFormSection icon={Contact} tone="green" title="School contact">
+                  <div className={schoolForm.grid}>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-email" className={schoolForm.label}>School email</Label>
+                      <Input type="email" id="ef-email" name="email" defaultValue={org.email ?? ''} placeholder="contact@branch.com" disabled={isPending} className={schoolForm.control} />
+                    </div>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="ef-phone" className={schoolForm.label}>Mobile number</Label>
+                      <Input type="tel" id="ef-phone" name="phone" defaultValue={org.phone ?? ''} placeholder="+91 98765 43210" disabled={isPending} className={schoolForm.control} />
+                    </div>
+                  </div>
+                  <div className={schoolForm.field}>
+                    <Label htmlFor="ef-address" className={schoolForm.label}>School address</Label>
+                    <Textarea
+                      id="ef-address"
+                      name="address"
+                      defaultValue={org.address ?? ''}
+                      placeholder="Street, city and state"
+                      disabled={isPending}
+                      rows={3}
+                      className={cn(schoolForm.control, 'h-auto resize-y')}
+                    />
+                  </div>
+                </SchoolFormSection>
 
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-            <Label htmlFor="ef-logo" className="text-sm font-medium text-slate-700">
-              Franchise Logo
-            </Label>
-            {org.logo_url && (
-              <div className="mb-3 mt-1">
-                <img src={org.logo_url} alt="Current logo" className="h-14 w-14 rounded-lg border border-slate-200 bg-slate-50 p-1 object-contain" />
+                <FranchiseSetupFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} layout="sheet" />
+                <FranchiseCommercialFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
+                <FranchiseKitCostFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
               </div>
-            )}
-            <Input
-              id="ef-logo"
-              name="logo_file"
-              type="file"
-              accept="image/*"
-              disabled={isPending}
-              className="cursor-pointer file:text-indigo-600 file:bg-indigo-50 file:rounded-md file:border-0 file:px-3 file:py-1 file:mr-3 h-11 py-2"
-            />
-            <p className="mt-1 text-xs leading-5 text-slate-500">Upload a new image to replace the current logo.</p>
-            <input type="hidden" name="logo_url" value={org.logo_url || ''} />
-          </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label className="text-sm font-medium text-slate-700">Affiliation / Board</Label>
-              {affiliationMode === 'select' ? (
-                <Select 
-                  name="affiliation" 
-                  defaultValue={initialAffiliationMode === 'select' ? (org.affiliation || undefined) : undefined}
+              <SchoolSheetFooter error={error}>
+                <Button
+                  type="button"
+                  variant="ghost"
                   disabled={isPending}
-                  onValueChange={(val) => {
-                    if (val === 'custom') {
-                      setAffiliationMode('custom')
-                    } else {
-                      setAffiliationValue(val)
-                    }
-                  }}
+                  onClick={handleDelete}
+                  title="Delete franchise"
+                  className="mr-auto h-10 cursor-pointer gap-2 rounded-[9px] px-2.5 text-[13px] text-rose-700 hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-rose-500"
                 >
-                  <SelectTrigger className="h-10">
-                    <SelectValue placeholder="Select Affiliation" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="CBSE">CBSE</SelectItem>
-                    <SelectItem value="ICSE">ICSE</SelectItem>
-                    <SelectItem value="State Board">State Board</SelectItem>
-                    <SelectItem value="custom" className="font-medium text-slate-700">
-                      + Enter custom...
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <div className="flex flex-col gap-1.5">
-                  <Input
-                    placeholder="Enter custom affiliation..."
-                    value={affiliationValue}
-                    onChange={(e) => setAffiliationValue(e.target.value)}
-                    disabled={isPending}
-                    className="h-10"
-                  />
-                  <button 
-                    type="button"
-                    onClick={() => setAffiliationMode('select')}
-                    className="text-xs font-medium text-slate-600 underline-offset-4 hover:text-slate-900 hover:underline text-left"
-                  >
-                    Select from existing
-                  </button>
-                </div>
-              )}
-            </div>
-            
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label htmlFor="ef-course_type" className="text-sm font-medium text-slate-700">Course Type</Label>
-              <Select name="course_type" defaultValue={org.course_type || undefined} disabled={isPending}>
-                <SelectTrigger className="h-10">
-                  <SelectValue placeholder="Select Course Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Pre Primary">Pre Primary</SelectItem>
-                  <SelectItem value="Primary">Primary</SelectItem>
-                  <SelectItem value="Middle School">Middle School</SelectItem>
-                  <SelectItem value="Secondary School">Secondary School</SelectItem>
-                  <SelectItem value="Senior Secondary School">Senior Secondary School</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label htmlFor="ef-session_start_date" className="text-sm font-medium text-slate-700">Session Start</Label>
-              <Input
-                type="date"
-                id="ef-session_start_date"
-                name="session_start_date"
-                defaultValue={org.session_start_date ?? ''}
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label htmlFor="ef-session_end_date" className="text-sm font-medium text-slate-700">Session End</Label>
-              <Input
-                type="date"
-                id="ef-session_end_date"
-                name="session_end_date"
-                defaultValue={org.session_end_date ?? ''}
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label htmlFor="ef-email" className="text-sm font-medium text-slate-700">School Email ID</Label>
-              <Input
-                type="email"
-                id="ef-email"
-                name="email"
-                defaultValue={org.email ?? ''}
-                placeholder="contact@branch.com"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-              <Label htmlFor="ef-phone" className="text-sm font-medium text-slate-700">School Mobile Number</Label>
-              <Input
-                type="tel"
-                id="ef-phone"
-                name="phone"
-                defaultValue={org.phone ?? ''}
-                placeholder="+91 98765 43210"
-                disabled={isPending}
-                className="h-10"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
-            <Label htmlFor="ef-address" className="text-sm font-medium text-slate-700">School Address</Label>
-            <Textarea
-              id="ef-address"
-              name="address"
-              defaultValue={org.address ?? ''}
-              placeholder="123 School Ave, City, State"
-              disabled={isPending}
-              rows={3}
-              className="min-h-24 resize-y"
-            />
-          </div>
-
-          <FranchiseSetupFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
-          <FranchiseKitCostFields idPrefix={`ef-${org.id}`} disabled={isPending} values={org} />
-          <details className="rounded-xl border border-slate-200 bg-white p-4">
-            <summary className="cursor-pointer text-sm font-medium text-slate-700 marker:text-slate-400">Legacy commercial fields</summary>
-            <div className="mt-4">
-              <FranchiseCommercialFields idPrefix={`ef-legacy-${org.id}`} disabled={isPending} values={org} />
-            </div>
-          </details>
-
-          {error && (
-            <p className="text-sm text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 font-medium">
-              {error}
-            </p>
-          )}
-
-          <div className="sticky bottom-0 z-10 -mx-4 flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/95 px-4 py-4 backdrop-blur sm:-mx-6 sm:px-6">
-            <Button 
-              type="button" 
-              variant="ghost" 
-              disabled={isPending}
-              onClick={handleDelete}
-              className="text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-            >
-              Delete Franchise
-            </Button>
-            <div className="flex gap-2">
-              <SheetClose asChild>
-                <Button type="button" variant="outline" className="h-10 rounded-xl" disabled={isPending}>
-                  Cancel
+                  <Trash2 aria-hidden="true" className="size-4" />
+                  <span className="max-[450px]:sr-only">Delete franchise</span>
                 </Button>
-              </SheetClose>
-              <Button type="submit" disabled={isPending} className="h-10 rounded-lg bg-slate-900 text-white shadow-sm hover:bg-slate-800 gap-2 font-medium">
-                {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                {isPending ? 'Saving…' : 'Save Changes'}
-              </Button>
-            </div>
-          </div>
+                <SheetClose asChild>
+                  <Button type="button" variant="outline" className={schoolForm.secondary} disabled={isPending}>
+                    Cancel
+                  </Button>
+                </SheetClose>
+                <Button type="submit" disabled={isPending} className={cn(schoolForm.primary, 'min-w-0 max-[360px]:px-3 min-[400px]:min-w-36')}>
+                  {isPending ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Check aria-hidden="true" className="size-4" />}
+                  {isPending ? 'Saving…' : 'Save changes'}
+                </Button>
+              </SchoolSheetFooter>
             </form>
           </TabsContent>
 
-          <TabsContent forceMount value="payments" className="mt-0 min-h-0 flex-1 overflow-y-auto data-[state=inactive]:hidden">
-            <div className="p-4 sm:p-6">
-              <FranchiseFeePaymentsSection orgId={org.id} open={open} />
-            </div>
+          <TabsContent forceMount value="payments" className={cn(schoolForm.scrollBody, 'mt-0 pb-5 focus-visible:ring-inset focus-visible:ring-blue-500 data-[state=inactive]:hidden')}>
+            <FranchiseFeePaymentsSection orgId={org.id} open={open} />
           </TabsContent>
         </Tabs>
-      </SheetContent>
+      </SchoolSheetContent>
     </Sheet>
   )
 }
