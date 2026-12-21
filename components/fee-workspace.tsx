@@ -1,354 +1,317 @@
 'use client'
 
-import { FormEvent, useMemo, useState, useTransition } from 'react'
+import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Banknote, Search, Plus, CreditCard, Receipt, FileText, Users, Home, ArrowRight, ChevronRight, X, Filter, Download } from 'lucide-react'
-import { recordFeePayment } from '@/app/dashboard/[orgId]/finance/actions'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Banknote, Calendar, ChevronRight, FileText, IndianRupee, Plus, Receipt, Search, Users, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SchoolDashboardSurface, SchoolPageHeader } from '@/components/school-dashboard-surface'
+import { schoolForm } from '@/components/school-form'
+import { FeePlanSheet, PaymentSheet, ReceiptDialog } from '@/components/fee-sheets'
+import {
+  firstMonth, frequencies, money, monthLabel, paise, paymentLabel, paymentMethods,
+  paymentsByStudent, studentBill, type FeeData, type FeePayment, type FeePlan, type FeeStudent,
+} from '@/lib/school-fees'
 import { cn } from '@/lib/utils'
 
-type Student = { id: string; student_name: string; admission_number: string | null; class_id: string; section_id: string }
-type Payment = { id: string; student_id: string; amount: number; payment_date: string; payment_method: string; reference_number: string | null; notes: string | null; recorded_by_email: string | null; for_month?: string | null; fee_structure_id?: string | null }
-type Class = { id: string; name: string }
+const tabs = [
+  { id: 'collect', title: 'Collect fees', icon: Users },
+  { id: 'history', title: 'Payment history', icon: Receipt },
+  { id: 'plans', title: 'Fee plans', icon: FileText },
+] as const
+type Tab = typeof tabs[number]['id']
+type Props = FeeData & { orgId: string; orgName: string; today: string }
 
-const money = (amount: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(amount)
-const paymentMethods = [['CASH', 'Cash'], ['UPI', 'UPI'], ['BANK_TRANSFER', 'Bank transfer'], ['CARD', 'Card'], ['CHEQUE', 'Cheque'], ['DEMAND_DRAFT', 'Demand Draft'], ['OTHER', 'Other']]
-function today() { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
+const panel = 'min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs'
+const toolbar = 'flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/60 p-3 @min-[660px]:px-5'
+const filter = cn(schoolForm.control, 'max-w-full flex-1 cursor-pointer border px-2 text-[13px] @min-[660px]:flex-none @min-[660px]:px-3')
+const row = 'grid w-full cursor-pointer items-center gap-x-4 gap-y-2 border-b border-slate-100 px-4 py-3 text-left text-[13px] transition-colors last:border-0 hover:bg-blue-50/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600 @min-[660px]:px-5'
+const studentGrid = 'grid-cols-3 @min-[800px]:grid-cols-[minmax(180px,2fr)_1fr_1fr_1fr_100px_110px]'
+const historyGrid = 'grid-cols-2 @min-[800px]:grid-cols-[minmax(200px,2fr)_1.25fr_1.25fr_1fr_1fr_92px]'
+const heading = 'hidden items-center gap-x-4 border-b border-slate-100 px-5 py-2.5 text-xs font-medium text-slate-500 @min-[800px]:grid'
+const tones = {
+  Paid: 'bg-emerald-50 text-emerald-800', Partial: 'bg-amber-50 text-amber-800', Unpaid: 'bg-rose-50 text-rose-700',
+  'No fee set': 'bg-slate-100 text-slate-600', Recorded: 'bg-blue-50 text-[#1556ad]', Overpaid: 'bg-violet-50 text-violet-800',
+}
+const notices = {
+  unavailable: 'The payment ledger is unavailable. Set up the financial ledger in schema_school_management.sql, then apply schema_fees_update.sql.',
+  legacy: 'This school has a basic payment ledger. You can record payments and print receipts. Apply schema_fees_update.sql to track billing months and balances.',
+  payments: 'You can record payments by month. Apply the latest schema_fees_update.sql to set up fee plans and calculate balances.',
+  full: '',
+}
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
-export function FeeWorkspace({ orgId, students = [], payments = [], classes = [], ledgerReady = true }: { orgId: string; students?: Student[]; payments?: Payment[]; classes?: Class[]; ledgerReady?: boolean }) {
+export function FeeWorkspace({ orgId, orgName, today, students, classes, assignments, mode, canEndPlans, payments, plans }: Props) {
   const router = useRouter()
-  const [pending, startTransition] = useTransition()
-  
-  // Sidebar Navigation
-  const [activeTab, setActiveTab] = useState<'collect' | 'structures' | 'family' | 'group' | 'demand_draft'>('collect')
-  
-  // Collect Fee State
-  const [searchQuery, setSearchQuery] = useState('')
-  const [classFilter, setClassFilter] = useState('all')
-  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null)
-  
-  // Structure Creation State
-  const [structureFrequency, setStructureFrequency] = useState('MONTHLY')
-  
-  const studentById = useMemo(() => new Map(students.map((student) => [student.id, student])), [students])
-  
-  const filteredStudents = useMemo(() => {
-    let filtered = students;
-    if (classFilter !== 'all') {
-      filtered = filtered.filter(s => s.class_id === classFilter);
-    }
-    if (searchQuery) {
-      const lower = searchQuery.toLowerCase();
-      filtered = filtered.filter(s => 
-        s.student_name.toLowerCase().includes(lower) || 
-        (s.admission_number && s.admission_number.toLowerCase().includes(lower))
-      );
-    }
-    return filtered;
-  }, [students, searchQuery, classFilter]);
+  const [tab, setTab] = useState<Tab>('collect')
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const [query, setQuery] = useState('')
+  const [classId, setClassId] = useState('')
+  const [status, setStatus] = useState('')
+  const [method, setMethod] = useState('')
+  const [historyMonth, setHistoryMonth] = useState('')
+  const [student, setStudent] = useState<FeeStudent | null>(null)
+  const [plan, setPlan] = useState<'new' | FeePlan | null>(null)
+  const [receipt, setReceipt] = useState<FeePayment | null>(null)
 
-  function submitPayment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!selectedStudent) return
-    const form = event.currentTarget
-    const formData = new FormData(form)
-    formData.append('student_id', selectedStudent.id)
-    
-    startTransition(async () => {
-      try {
-        await recordFeePayment(orgId, formData)
-        form.reset()
-        setSelectedStudent(null) // Close sheet on success
-        toast.success('Payment recorded successfully.')
-        router.refresh()
-      } catch (cause) { 
-        toast.error(cause instanceof Error ? cause.message : 'Could not save this record.')
-      }
-    })
+  const legacy = mode === 'legacy'
+  const ready = mode !== 'unavailable'
+  const plansEnabled = mode === 'full'
+  const classNames = useMemo(() => new Map(classes.map(item => [item.id, item.name])), [classes])
+  const byStudent = useMemo(() => new Map(students.map(item => [item.id, item])), [students])
+  const grouped = useMemo(() => paymentsByStudent(payments), [payments])
+  const bills = useMemo(() => students.map(item => ({
+    student: item,
+    bill: studentBill(item, month, plans, assignments, grouped.get(item.id) ?? []),
+  })), [students, month, plans, assignments, grouped])
+
+  const term = query.trim().toLowerCase()
+  const matches = (item?: FeeStudent) => !term || [item?.student_name, item?.admission_number]
+    .some(value => value?.toLowerCase().includes(term))
+  const results = bills.filter(({ student: item, bill }) =>
+    matches(item) && (!classId || item.class_id === classId) && (!status || bill.status === status))
+  const history = payments.filter(item =>
+    (!method || item.payment_method === method) &&
+    (!historyMonth || (item.for_month || 'none') === historyMonth) &&
+    (matches(byStudent.get(item.student_id)) || item.reference_number?.toLowerCase().includes(term) || item.id.includes(term)))
+  const totals = results.reduce((sum, { bill }) => ({
+    scheduled: sum.scheduled + bill.scheduled, paid: sum.paid + bill.paid, balance: sum.balance + bill.balance,
+  }), { scheduled: 0, paid: 0, balance: 0 })
+  const hasCharges = results.some(r => r.bill.items.length)
+  const metrics = [
+    { label: 'Students', value: results.length, icon: Users, tone: 'bg-blue-50 text-[#1556ad]' },
+    { label: 'Fees scheduled', value: hasCharges ? money(totals.scheduled) : '—', icon: Calendar, tone: 'bg-violet-50 text-violet-700' },
+    { label: legacy ? 'Received · all time' : 'Paid for month', value: legacy ? money(results.reduce((sum, entry) => sum + (grouped.get(entry.student.id) ?? []).reduce((acc, p) => acc + paise(p.amount), 0), 0)) : money(totals.paid), icon: Banknote, tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Outstanding', value: hasCharges ? money(totals.balance) : '—', icon: Wallet, tone: 'bg-amber-50 text-amber-800' },
+  ]
+
+  const newPlan = (
+    <Button className={cn(schoolForm.primary, 'h-9 shrink-0 px-3 text-xs')} onClick={() => setPlan('new')}>
+      <Plus className="size-4" aria-hidden="true" /> Add fee plan
+    </Button>
+  )
+  const search = (
+    <div className="relative min-w-0 basis-full @min-[660px]:flex-1">
+      <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400" />
+      <Input aria-label="Search fees" type="search" value={query} onChange={e => setQuery(e.target.value)}
+        placeholder={tab === 'history' ? 'Student, admission no. or reference' : 'Name or admission number'}
+        className={cn(schoolForm.control, 'pl-9')} />
+    </div>
+  )
+  function identity(item?: FeeStudent) {
+    return (
+      <span className="col-span-full min-w-0 @min-[800px]:col-span-1">
+        <span className="block truncate font-semibold text-slate-900">{item?.student_name ?? 'Student unavailable'}</span>
+        <span className="mt-0.5 block truncate text-xs text-slate-500">
+          {item && [classNames.get(item.class_id), item.admission_number && '#' + item.admission_number, item.status !== 'ACTIVE' && item.status].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+    )
   }
 
-  // Calculate some dummy due info based on payments for the selected student
-  const studentPayments = selectedStudent ? payments.filter(p => p.student_id === selectedStudent.id) : []
-
-  return <div className="space-y-6 max-w-[1600px] mx-auto">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-zinc-900">Fee Manager</h1>
-        <p className="mt-1 text-[14px] font-medium text-zinc-500">Comprehensive fee management, collections, and structures.</p>
-      </div>
-    </div>
-    
-    {!ledgerReady && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-[13px] font-semibold text-amber-800 shadow-sm">Apply the financial ledger section in schema_school_management.sql and run schema_fees_update.sql before recording payments.</p>}
-    
-    <div className="flex flex-col md:flex-row gap-6 h-[calc(100vh-12rem)] min-h-[600px]">
-      {/* SIDEBAR */}
-      <div className="w-full md:w-64 flex-shrink-0 flex flex-col gap-1">
-        <div className="mb-4 px-2"><h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">Fee Operations</h3></div>
-        <button onClick={() => setActiveTab('collect')} className={cn("flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all", activeTab === 'collect' ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" : "text-zinc-600 hover:bg-zinc-100")}>
-          <Banknote className={cn("w-5 h-5", activeTab === 'collect' ? "text-indigo-600" : "text-zinc-400")} /> Collect Fee
-        </button>
-        <button onClick={() => setActiveTab('structures')} className={cn("flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all", activeTab === 'structures' ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" : "text-zinc-600 hover:bg-zinc-100")}>
-          <FileText className={cn("w-5 h-5", activeTab === 'structures' ? "text-indigo-600" : "text-zinc-400")} /> Fee Structures
-        </button>
-        <button onClick={() => setActiveTab('family')} className={cn("flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all", activeTab === 'family' ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" : "text-zinc-600 hover:bg-zinc-100")}>
-          <Home className={cn("w-5 h-5", activeTab === 'family' ? "text-indigo-600" : "text-zinc-400")} /> Family Mapping
-        </button>
-        <button onClick={() => setActiveTab('group')} className={cn("flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all", activeTab === 'group' ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" : "text-zinc-600 hover:bg-zinc-100")}>
-          <Users className={cn("w-5 h-5", activeTab === 'group' ? "text-indigo-600" : "text-zinc-400")} /> Group Discounts
-        </button>
-        <button onClick={() => setActiveTab('demand_draft')} className={cn("flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold transition-all", activeTab === 'demand_draft' ? "bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100" : "text-zinc-600 hover:bg-zinc-100")}>
-          <Receipt className={cn("w-5 h-5", activeTab === 'demand_draft' ? "text-indigo-600" : "text-zinc-400")} /> Demand Drafts
-        </button>
-      </div>
-
-      {/* MAIN CONTENT AREA */}
-      <div className="flex-1 bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden flex flex-col relative">
-        
-        {/* VIEW: COLLECT FEE */}
-        {activeTab === 'collect' && (
-          <div className="flex flex-col h-full">
-            <div className="p-5 border-b border-zinc-100 bg-zinc-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h2 className="text-lg font-bold text-zinc-900 flex items-center gap-2"><Banknote className="w-5 h-5 text-indigo-600" /> Collect Fee</h2>
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-64">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
-                  <Input placeholder="Search admission no, name..." className="pl-9 h-10 border-zinc-200" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Filter className="w-4 h-4 text-zinc-400" />
-                  <select className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium" value={classFilter} onChange={e => setClassFilter(e.target.value)}>
-                    <option value="all">All Classes</option>
-                    {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
+  return (
+    <SchoolDashboardSurface compact franchise>
+      <div className={panel}>
+        <SchoolPageHeader title="Fees">
+          {tab === 'collect' ? (legacy ? 'All recorded payments' : `Student balances for ${monthLabel(month)}`)
+            : tab === 'history' ? 'Find payments and print receipts.' : 'Set monthly, yearly or one-time fees.'}
+        </SchoolPageHeader>
+        {tab === 'collect' && ready && (
+          <dl className="grid grid-cols-2 gap-px border-t border-slate-200 bg-slate-100 @min-[700px]:grid-cols-4">
+            {metrics.map(({ label, value, icon: Icon, tone }) => (
+              <div key={label} className="min-w-0 bg-white px-4 py-3 @min-[660px]:px-5">
+                <dt className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                  <Icon aria-hidden="true" className={cn('hidden size-6 shrink-0 rounded-lg p-1 @min-[410px]:block', tone)} />{label}
+                </dt>
+                <dd className="mt-1.5 text-xl font-semibold tracking-tight wrap-anywhere tabular-nums @min-[660px]:text-2xl">{value}</dd>
               </div>
+            ))}
+          </dl>
+        )}
+      </div>
+      {notices[mode] && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-[13px] leading-5 text-amber-900">{notices[mode]}</p>}
+      {ready && (
+        <div className={cn(panel, 'text-slate-700 tabular-nums')}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 @min-[660px]:px-5">
+            <div role="group" aria-label="Fee views" className="flex flex-wrap items-center gap-1">
+              {tabs.filter(t => t.id !== 'plans' || plansEnabled).map(({ id, title, icon: Icon }) => (
+                <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setQuery('') }}
+                  aria-label={title}
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-2 text-[13px] font-medium transition-colors hover:bg-slate-50 focus-visible:outline-blue-600 aria-pressed:bg-[#eaf2ff] aria-pressed:font-semibold aria-pressed:text-[#114f9e] @min-[420px]:px-3">
+                  <Icon className="hidden size-4 @min-[460px]:block" aria-hidden="true" />
+                  <span className="hidden @min-[360px]:inline">{title}</span>
+                  <span className="@min-[360px]:hidden">{id === 'collect' ? 'Collect' : id === 'history' ? 'History' : 'Fee plans'}</span>
+                </button>
+              ))}
             </div>
-            
-            <div className="flex-1 overflow-y-auto p-5">
-              {filteredStudents.length === 0 ? (
-                <div className="py-20 text-center text-zinc-400 flex flex-col items-center">
-                  <Search className="w-12 h-12 mb-4 opacity-20" />
-                  <p>No students found matching your criteria.</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredStudents.map(student => {
-                    const cls = classes.find(c => c.id === student.class_id)
-                    return (
-                      <div key={student.id} onClick={() => setSelectedStudent(student)} className="group border border-zinc-200 rounded-xl p-4 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer bg-white relative overflow-hidden">
-                        <div className="flex justify-between items-start mb-3">
-                          <div>
-                            <h4 className="font-bold text-zinc-900 group-hover:text-indigo-700 transition-colors">{student.student_name}</h4>
-                            <p className="text-xs font-medium text-zinc-500 mt-0.5">#{student.admission_number || 'N/A'}</p>
-                          </div>
-                          <div className="bg-zinc-100 text-zinc-600 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wide">
-                            {cls?.name || 'Class N/A'}
-                          </div>
-                        </div>
-                        <div className="flex items-center text-indigo-600 text-sm font-semibold opacity-0 group-hover:opacity-100 transition-opacity transform translate-x-2 group-hover:translate-x-0">
-                          Collect Fee <ChevronRight className="w-4 h-4 ml-1" />
-                        </div>
-                      </div>
-                    )
-                  })}
+            {tab === 'collect' && !legacy && (
+              <label className="flex max-w-full flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+                Billing month
+                <Input aria-label="Billing month" className={cn(schoolForm.control, 'h-9 w-auto max-w-full text-[13px]')} type="month" value={month}
+                  onChange={e => { if (e.target.value) setMonth(e.target.value) }} />
+              </label>
+            )}
+            {tab === 'plans' && newPlan}
+          </div>
+
+          {tab === 'collect' && (
+            <>
+              {plansEnabled && plans.length === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-100 bg-blue-50/50 px-5 py-3 text-[13px] leading-5">
+                  <div>
+                    <p className="font-semibold text-[#10468f]">Set up a fee to see outstanding balances.</p>
+                    <p>You can also select a student below to record a payment without a plan.</p>
+                  </div>
+                  {newPlan}
                 </div>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW: FEE STRUCTURES */}
-        {activeTab === 'structures' && (
-          <div className="flex flex-col h-full">
-            <div className="p-5 border-b border-zinc-100 bg-zinc-50/50 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-zinc-900 flex items-center gap-2"><FileText className="w-5 h-5 text-indigo-600" /> Fee Structures</h2>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5">
-              <div className="grid lg:grid-cols-[1fr_2fr] gap-6">
-                
-                {/* Form to Create Structure */}
-                <Card className="rounded-xl border-zinc-200 shadow-sm h-fit">
-                  <CardHeader className="bg-zinc-50/50 border-b border-zinc-100 pb-4">
-                    <CardTitle className="text-base font-bold">Create New Structure</CardTitle>
-                    <CardDescription className="text-xs">Define a new fee rule for the system.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="p-5 space-y-4">
-                    <div className="space-y-1.5"><Label className="text-[13px] font-bold text-zinc-900">Structure Title</Label><Input placeholder="e.g. Tuition Fee, Transport Fee" className="h-10 text-sm" /></div>
-                    <div className="space-y-1.5"><Label className="text-[13px] font-bold text-zinc-900">Amount (₹)</Label><Input type="number" placeholder="0.00" className="h-10 text-sm" /></div>
-                    <div className="space-y-1.5"><Label className="text-[13px] font-bold text-zinc-900">Target</Label><select className="flex h-10 w-full items-center justify-between rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm"><option>All Students</option><option>Specific Class</option><option>Family Discount</option><option>Group Discount</option></select></div>
-                    <div className="space-y-1.5">
-                      <Label className="text-[13px] font-bold text-zinc-900">Occurrence / Frequency</Label>
-                      <select className="flex h-10 w-full items-center justify-between rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm" value={structureFrequency} onChange={e => setStructureFrequency(e.target.value)}>
-                        <option value="MONTHLY">Monthly</option>
-                        <option value="YEARLY">Yearly</option>
-                        <option value="ONCE">One Time</option>
-                      </select>
-                    </div>
-                    
-                    {structureFrequency === 'MONTHLY' && (
-                      <div className="grid grid-cols-2 gap-3 p-3 bg-indigo-50/50 rounded-lg border border-indigo-100 mt-2">
-                        <div className="space-y-1.5">
-                          <Label className="text-[12px] font-bold text-zinc-800">Start Date</Label>
-                          <Input type="date" defaultValue={today()} className="h-9 text-xs" />
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label className="text-[12px] font-bold text-zinc-800">Start Month</Label>
-                          <select className="flex h-9 w-full items-center justify-between rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs">
-                            {MONTHS.map(m => <option key={m} value={m}>{m}</option>)}
-                          </select>
-                        </div>
-                      </div>
-                    )}
-                    
-                    <Button className="w-full h-10 text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white mt-4">Save Structure</Button>
-                  </CardContent>
-                </Card>
-
-                {/* List of Active Structures */}
-                <Card className="rounded-xl border-zinc-200 shadow-sm h-fit">
-                  <CardHeader className="bg-zinc-50/50 border-b border-zinc-100 pb-4">
-                    <CardTitle className="text-base font-bold">Active Fee Structures</CardTitle>
-                  </CardHeader>
-                  <CardContent className="p-8 text-center text-zinc-400">
-                    <FileText className="w-10 h-10 mx-auto mb-3 opacity-20" />
-                    <p className="text-sm">No fee structures found. Create one to get started.</p>
-                  </CardContent>
-                </Card>
-              </div>
-            </div>
-          </div>
-        )}
-        
-        {/* OTHER VIEWS PLACEHOLDERS */}
-        {(activeTab === 'family' || activeTab === 'group' || activeTab === 'demand_draft') && (
-          <div className="flex flex-col h-full items-center justify-center p-10 text-center">
-            {activeTab === 'family' && <Home className="w-16 h-16 text-zinc-200 mb-4" />}
-            {activeTab === 'group' && <Users className="w-16 h-16 text-zinc-200 mb-4" />}
-            {activeTab === 'demand_draft' && <Receipt className="w-16 h-16 text-zinc-200 mb-4" />}
-            <h2 className="text-xl font-bold text-zinc-800 mb-2 capitalize">{activeTab.replace('_', ' ')} Module</h2>
-            <p className="text-zinc-500 max-w-md">This section is part of the expanded ERP feature set and will be activated once the database relationships for {activeTab.replace('_', ' ')} are fully synchronized.</p>
-          </div>
-        )}
-      </div>
-    </div>
-
-    {/* COLLECT FEE: RIGHT SIDE SHEET */}
-    <Sheet open={!!selectedStudent} onOpenChange={(open) => !open && setSelectedStudent(null)}>
-      <SheetContent className="w-full sm:max-w-md md:max-w-lg overflow-y-auto bg-zinc-50 p-0 border-l border-zinc-200">
-        {selectedStudent && (() => {
-          const cls = classes.find(c => c.id === selectedStudent.class_id)
-          return (
-            <div className="flex flex-col h-full">
-              <SheetHeader className="p-6 bg-white border-b border-zinc-200">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <div className="bg-indigo-100 text-indigo-700 text-xs font-bold px-2 py-0.5 rounded uppercase tracking-wider mb-2 inline-block">Fee Collection</div>
-                    <SheetTitle className="text-2xl font-black text-zinc-900">{selectedStudent.student_name}</SheetTitle>
-                    <SheetDescription className="text-sm font-medium mt-1">
-                      Admission: #{selectedStudent.admission_number || 'N/A'} • {cls?.name || 'Class N/A'}
-                    </SheetDescription>
-                  </div>
-                </div>
-              </SheetHeader>
-              
-              <div className="flex-1 p-6 overflow-y-auto">
-                <form id="collect-fee-form" onSubmit={submitPayment} className="space-y-6">
-                  {/* Ledger / Dues Summary (Mocked visual for ERP feel) */}
-                  <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">Account Summary</h4>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-red-50 p-3 rounded-lg border border-red-100">
-                        <p className="text-xs font-semibold text-red-600 mb-1">Total Due</p>
-                        <p className="text-lg font-black text-red-700">₹0.00</p>
-                      </div>
-                      <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-100">
-                        <p className="text-xs font-semibold text-emerald-600 mb-1">Total Paid</p>
-                        <p className="text-lg font-black text-emerald-700">{money(studentPayments.reduce((acc, curr) => acc + curr.amount, 0))}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <h4 className="text-sm font-bold text-zinc-900 border-b border-zinc-200 pb-2">Record New Payment</h4>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="for_month" className="text-xs font-bold text-zinc-700">For Month <span className="text-red-500">*</span></Label>
-                        <select id="for_month" name="for_month" required className="flex h-10 w-full items-center justify-between rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm">
-                          <option value="">Select Month...</option>
-                          {MONTHS.map((m, i) => <option key={m} value={`${new Date().getFullYear()}-${String(i+1).padStart(2, '0')}`}>{m} {new Date().getFullYear()}</option>)}
-                          <option value="arrears">Previous Arrears</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="amount" className="text-xs font-bold text-zinc-700">Amount (₹) <span className="text-red-500">*</span></Label>
-                        <Input id="amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" className="h-10 text-sm border-zinc-300 shadow-sm focus:ring-indigo-500" />
-                      </div>
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="payment_date" className="text-xs font-bold text-zinc-700">Payment Date <span className="text-red-500">*</span></Label>
-                        <Input id="payment_date" name="payment_date" type="date" required defaultValue={today()} className="h-10 text-sm border-zinc-300 shadow-sm focus:ring-indigo-500" />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="payment_method" className="text-xs font-bold text-zinc-700">Method</Label>
-                        <select id="payment_method" name="payment_method" className="flex h-10 w-full items-center justify-between rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 outline-none shadow-sm">
-                          {paymentMethods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                    
-                    <div className="space-y-1.5">
-                      <Label htmlFor="reference_number" className="text-xs font-bold text-zinc-700">Reference Number / DD No</Label>
-                      <Input id="reference_number" name="reference_number" placeholder="Optional" className="h-10 text-sm border-zinc-300 shadow-sm focus:ring-indigo-500" />
-                    </div>
-                    
-                    <div className="space-y-1.5">
-                      <Label htmlFor="notes" className="text-xs font-bold text-zinc-700">Remarks / Notes</Label>
-                      <Input id="notes" name="notes" placeholder="Optional" className="h-10 text-sm border-zinc-300 shadow-sm focus:ring-indigo-500" />
-                    </div>
-                  </div>
-                </form>
-                
-                {/* Recent Payments for this student */}
-                {studentPayments.length > 0 && (
-                  <div className="mt-8 pt-6 border-t border-zinc-200">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">Recent Payments</h4>
-                    <div className="space-y-2">
-                      {studentPayments.slice(0, 3).map(p => (
-                        <div key={p.id} className="flex justify-between items-center p-3 bg-white rounded-lg border border-zinc-200 shadow-sm">
-                          <div>
-                            <p className="font-bold text-zinc-900 text-sm">{money(p.amount)}</p>
-                            <p className="text-[11px] font-medium text-zinc-500">{p.payment_date} • {p.payment_method.replace('_', ' ')} {p.for_month && `• For ${p.for_month}`}</p>
-                          </div>
-                          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-indigo-600"><Download className="w-3 h-3 mr-1"/> Receipt</Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+              <div className={toolbar}>
+                {search}
+                <select aria-label="Filter by class" value={classId} onChange={e => setClassId(e.target.value)} className={filter}>
+                  <option value="">All classes</option>
+                  {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                {plansEnabled && (
+                  <select aria-label="Filter by status" value={status} onChange={e => setStatus(e.target.value)} className={filter}>
+                    <option value="">All statuses</option>
+                    {Object.keys(tones).map(s => <option key={s}>{s}</option>)}
+                  </select>
+                )}
+                {(query || classId || status) && (
+                  <button className="cursor-pointer px-2 py-2 text-xs font-semibold text-[#1556ad]" onClick={() => { setQuery(''); setClassId(''); setStatus('') }}>Clear filters</button>
                 )}
               </div>
-              
-              <div className="p-6 bg-white border-t border-zinc-200">
-                <div className="flex gap-3">
-                  <Button type="button" variant="outline" className="flex-1 font-bold" onClick={() => setSelectedStudent(null)}>Cancel</Button>
-                  <Button type="submit" form="collect-fee-form" disabled={!ledgerReady || pending} className="flex-1 font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
-                    {pending ? 'Processing...' : 'Collect & Save'}
-                  </Button>
-                </div>
+              <div className={cn(heading, studentGrid)}>
+                <span>Student / Class</span><span>Scheduled</span><span>{legacy ? 'Paid · all time' : 'Paid'}</span><span>Balance</span><span>Status</span><span />
               </div>
-            </div>
-          );
-        })()}
-      </SheetContent>
-    </Sheet>
-  </div>
+              {results.map(({ student: item, bill }) => {
+                const scheduled = bill.items.length > 0
+                const paid = legacy ? (grouped.get(item.id) ?? []).reduce((sum, p) => sum + paise(p.amount), 0) : bill.paid
+                const badge = legacy ? (paid ? 'Recorded' : 'No fee set') : bill.status
+                return (
+                  <button key={item.id} type="button" aria-haspopup="dialog" onClick={() => setStudent(item)} className={cn(row, studentGrid)}>
+                    {identity(item)}
+                    <span><span className="block text-xs text-slate-500 @min-[800px]:hidden">Scheduled</span>{scheduled ? money(bill.scheduled) : '—'}</span>
+                    <span className="text-emerald-700"><span className="block text-xs text-slate-500 @min-[800px]:hidden">Paid</span>{money(paid)}</span>
+                    <span className={cn('font-semibold', bill.balance && 'text-amber-800')}><span className="block text-xs font-normal text-slate-500 @min-[800px]:hidden">Balance</span>{scheduled ? money(bill.balance) : '—'}</span>
+                    <span className={cn('w-fit rounded-full px-2.5 py-1 text-xs font-medium', tones[badge])}>{badge}</span>
+                    <span className="col-span-2 inline-flex items-center justify-end gap-1 text-xs font-semibold text-[#1556ad] @min-[800px]:col-span-1">
+                      {scheduled && !bill.balance ? 'View details' : 'Collect fee'} <ChevronRight aria-hidden="true" className="size-4" />
+                    </span>
+                  </button>
+                )
+              })}
+              {!results.length && <Empty message={students.length ? 'No students match these filters.' : 'Add students to this school to start recording fees.'} />}
+            </>
+          )}
+
+          {tab === 'history' && (
+            <>
+              <div className={toolbar}>
+                {search}
+                <select aria-label="Payment method" className={filter} value={method} onChange={e => setMethod(e.target.value)}>
+                  <option value="">All methods</option>
+                  {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {!legacy && (
+                  <select aria-label="History billing month" className={filter} value={historyMonth} onChange={e => setHistoryMonth(e.target.value)}>
+                    <option value="">All billing months</option>
+                    {Array.from(new Set(payments.map(p => p.for_month || 'none'))).sort().reverse().map(m => (
+                      <option key={m} value={m}>{monthLabel(m)}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <p className="border-b border-slate-100 px-5 py-3 text-[13px]">
+                {history.length} {history.length === 1 ? 'payment' : 'payments'} · <strong className="font-semibold text-emerald-700">{money(history.reduce((sum, p) => sum + paise(p.amount), 0))} received</strong>
+              </p>
+              <div className={cn(heading, historyGrid)}>
+                <span>Student / Class</span><span>Received on</span><span>For</span><span>Method</span><span>Amount</span><span />
+              </div>
+              {history.map(payment => (
+                <button key={payment.id} type="button" aria-haspopup="dialog" className={cn(row, historyGrid)} onClick={() => setReceipt(payment)}>
+                  {identity(byStudent.get(payment.student_id))}
+                  <span>{payment.payment_date}</span>
+                  <span>{monthLabel(payment.for_month)}</span>
+                  <span>{paymentLabel(payment.payment_method)}<span className="block truncate text-xs text-slate-500">{payment.reference_number}</span></span>
+                  <span className="font-semibold text-emerald-700">{money(paise(payment.amount))}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1556ad]"><Receipt aria-hidden="true" className="size-4" /> Receipt</span>
+                </button>
+              ))}
+              {!history.length && <Empty message={payments.length ? 'No payments match these filters.' : 'Your saved payments will appear here.'} />}
+            </>
+          )}
+
+          {tab === 'plans' && (
+            <>
+              <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-[13px] leading-5">
+                Balances use each active student’s current class and admission month. School and class fees add up. Each payment reduces the total for its billing month.
+                {!canEndPlans && <p className="mt-1 text-amber-800">Apply the latest schema_fees_update.sql to set end dates and enable demand drafts.</p>}
+              </div>
+              {plans.map(item => (
+                <div key={item.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-slate-100 px-5 py-4 text-[13px] last:border-0">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <h3 className="font-semibold wrap-anywhere text-slate-900">{item.name}</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {item.target_type === 'ALL' ? 'All classes' : item.target_type === 'CLASS' ? classNames.get(item.target_class_id ?? '') : 'Assigned students'}
+                      {' · '}{frequencies[item.frequency as keyof typeof frequencies] ?? item.frequency}
+                    </p>
+                  </div>
+                  <div className="min-w-40">
+                    <p className="font-semibold text-slate-900">{money(paise(item.amount))}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {item.frequency !== 'ONCE' && 'From '}{monthLabel(firstMonth(item))}
+                      {item.end_date && ` through ${monthLabel(item.end_date.slice(0, 7))}`}
+                    </p>
+                  </div>
+                  {canEndPlans && !item.end_date && item.frequency !== 'ONCE' && (
+                    <Button size="sm" variant="outline" className={cn(schoolForm.secondary, 'h-8 text-xs')} onClick={() => setPlan(item)}>Set end month</Button>
+                  )}
+                </div>
+              ))}
+              {!plans.length && <Empty message="Add your first fee plan for a class or the entire school." />}
+            </>
+          )}
+        </div>
+      )}
+      {student && (
+        <PaymentSheet orgId={orgId} student={student} className={classNames.get(student.class_id)} today={today} supportsDrafts={canEndPlans}
+          month={month} mode={mode} plans={plans} assignments={assignments} payments={grouped.get(student.id) ?? []}
+          onClose={() => setStudent(null)} onReceipt={setReceipt}
+          onSaved={saved => {
+            setStudent(null)
+            if (saved.for_month && saved.for_month !== 'arrears') setMonth(saved.for_month)
+            setStatus('')
+            setReceipt(saved)
+            router.refresh()
+          }} />
+      )}
+      {plan && (
+        <FeePlanSheet orgId={orgId} plan={plan} classes={classes} month={month} today={today} initialClass={classId}
+          onClose={() => setPlan(null)}
+          onSaved={saved => {
+            if (plan === 'new') {
+              setMonth(firstMonth(saved))
+              setClassId(saved.target_class_id ?? '')
+              setQuery('')
+              setStatus('')
+              setTab('collect')
+            }
+            toast.success(plan === 'new' ? 'Fee plan saved.' : 'End month saved.')
+            setPlan(null)
+            router.refresh()
+          }} />
+      )}
+      {receipt && <ReceiptDialog orgName={orgName} student={byStudent.get(receipt.student_id)} payment={receipt} onClose={() => setReceipt(null)} />}
+    </SchoolDashboardSurface>
+  )
+}
+
+function Empty({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-48 flex-col items-center justify-center gap-3 p-6 text-center text-[13px] text-slate-500">
+      <IndianRupee aria-hidden="true" className="size-10 rounded-xl bg-blue-50 p-2 text-[#4375b6]" />
+      {message}
+    </div>
+  )
 }

@@ -1,6 +1,6 @@
 'use client'
 
-import { ChangeEvent, useEffect, useMemo, useState, useTransition } from 'react'
+import { ChangeEvent, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Download, FileSpreadsheet, GraduationCap, Pencil, Plus, Upload, Search, UserPlus, Filter, Home, User, FileText, Calendar, Wallet } from 'lucide-react'
@@ -105,24 +105,67 @@ function toRecords(matrix: string[][]): StudentRow[] {
   }).filter((row) => Object.values(row).some(Boolean))
 }
 
-export function StudentsWorkspace({ orgId, students: initialStudents, classes, sections, details, houses, subjects }: { orgId: string; students: Student[]; classes: SchoolClass[]; sections: Section[]; details: StudentDetail[]; houses: Array<{ id: string; name: string }>; subjects: Array<{ id: string; name: string; class_id: string; section_id: string }> }) {
+export function StudentsWorkspace({
+  orgId,
+  students: initialStudents,
+  classes,
+  sections,
+  details,
+  houses,
+  subjects,
+  initialClass,
+  initialSection,
+  addStudent = false,
+  editStudent,
+}: {
+  orgId: string
+  students: Student[]
+  classes: SchoolClass[]
+  sections: Section[]
+  details: StudentDetail[]
+  houses: Array<{ id: string; name: string }>
+  subjects: Array<{ id: string; name: string; class_id: string; section_id: string }>
+  initialClass?: string
+  initialSection?: string
+  addStudent?: boolean
+  editStudent?: string
+}) {
+  const initialEditedStudent = editStudent ? initialStudents.find((s) => s.id === editStudent) ?? null : null
+  const validInitialClass = initialClass && classes.some((c) => c.id === initialClass) ? initialClass : 'all'
+
   const [students, setStudents] = useState(initialStudents)
   const [rows, setRows] = useState<StudentRow[]>([])
   const [fileName, setFileName] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
-  const [editorOpen, setEditorOpen] = useState(false)
-  const [editing, setEditing] = useState<Student | null>(null)
+  const [editorOpen, setEditorOpen] = useState(Boolean(addStudent || initialEditedStudent))
+  const [editing, setEditing] = useState<Student | null>(initialEditedStudent)
   const [viewing, setViewing] = useState<Student | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [classFilter, setClassFilter] = useState('all')
+  const [classFilter, setClassFilter] = useState(validInitialClass)
   const [hostlerFilter, setHostlerFilter] = useState('all')
   const [assignments, setAssignments] = useState<Record<string, { classId: string; sectionId: string }>>({})
   const [isPending, startTransition] = useTransition()
   const router = useRouter()
   const sectionsByClass = useMemo(() => sections.reduce<Record<string, Section[]>>((memo, item) => { (memo[item.class_id] ??= []).push(item); return memo }, {}), [sections])
+  const lastQueryAction = useRef(`${addStudent ? 'add' : ''}:${editStudent ?? ''}`)
   useEffect(() => setStudents(initialStudents), [initialStudents])
+  useEffect(() => {
+    if (initialClass && classes.some((c) => c.id === initialClass)) setClassFilter(initialClass)
+  }, [initialClass, classes])
+  useEffect(() => {
+    const queryAction = `${addStudent ? 'add' : ''}:${editStudent ?? ''}`
+    if (queryAction === lastQueryAction.current) return
+    lastQueryAction.current = queryAction
+    if (editStudent) {
+      const target = initialStudents.find((s) => s.id === editStudent) ?? null
+      if (target) { setEditing(target); setEditorOpen(true) }
+    } else if (addStudent) {
+      setEditing(null)
+      setEditorOpen(true)
+    }
+  }, [addStudent, editStudent, initialStudents])
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
@@ -266,7 +309,7 @@ export function StudentsWorkspace({ orgId, students: initialStudents, classes, s
           })}</tbody></table></div>}
       </CardContent></Card>
     {(error || notice) && <p role="status" className={`whitespace-pre-line text-sm ${error ? 'text-destructive' : 'text-green-700'}`}>{error || notice}</p>}
-    <StudentEditorSheet key={editing?.id ?? 'new'} orgId={orgId} open={editorOpen} onOpenChange={setEditorOpen} onSaved={(warning) => { if (warning) setError(warning); else setNotice(editing ? 'Student details updated.' : 'Student added.') }} student={editing} detail={details.find((item) => item.student_id === editing?.id)} classes={classes} sections={sections} subjects={subjects} houses={houses} />
+    <StudentEditorSheet key={editing?.id ?? `new-${initialClass ?? ''}-${initialSection ?? ''}`} orgId={orgId} open={editorOpen} onOpenChange={setEditorOpen} onSaved={(warning) => { if (warning) setError(warning); else setNotice(editing ? 'Student details updated.' : 'Student added.') }} student={editing} detail={details.find((item) => item.student_id === editing?.id)} classes={classes} sections={sections} subjects={subjects} houses={houses} initialClass={initialClass} initialSection={initialSection} />
     <Sheet open={!!viewing} onOpenChange={(open) => !open && setViewing(null)}>
       <SheetContent className="w-full sm:max-w-md md:max-w-lg lg:max-w-2xl overflow-y-auto">
         {viewing && (() => {

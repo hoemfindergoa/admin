@@ -1,5 +1,6 @@
 import { getOrganizations } from './actions'
 import { BookOpen, GraduationCap, IndianRupee, Users, type LucideIcon } from 'lucide-react'
+import { SchoolDashboardSurface } from '@/components/school-dashboard-surface'
 import { SchoolIllustration } from '@/components/school-form'
 import { cn } from '@/lib/utils'
 import { FranchiseList } from '@/components/franchise-list'
@@ -73,46 +74,42 @@ export default async function DashboardRootPage() {
   }
 
   return (
-    <div className="relative isolate -m-4 min-h-[calc(100dvh-3.5rem)] bg-[#f6f9fe] p-4 sm:-mx-8 sm:-mt-12 sm:-mb-8 sm:p-8">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_0%_0%,#e2efff,transparent_58%),radial-gradient(ellipse_at_100%_96%,#e0f6ef,transparent_54%)]" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[url('/franchise-pattern.svg')] bg-top-left opacity-[0.11]" />
-      <div className="@container mx-auto flex w-full max-w-[1480px] flex-col gap-7 pb-8 text-slate-950">
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs" aria-labelledby="franchise-overview">
-          <div className="relative isolate overflow-hidden bg-linear-to-r from-white via-[#f7faff] to-[#e8f3ff] px-5 py-6 @min-[660px]:px-7 @min-[660px]:py-7">
-            <h1 id="franchise-overview" className="text-[24px] leading-8 font-semibold tracking-[-0.04em] @min-[660px]:text-[28px]">
-              Franchise overview
-            </h1>
-            <p className="mt-1.5 text-[13px] leading-5 text-slate-600">
-              {allOrgs.length
-                ? `Network totals across ${allOrgs.length} ${allOrgs.length === 1 ? 'school' : 'schools'}.`
-                : 'Manage your school branches here.'}
-            </p>
-            <CampusScene />
-          </div>
-          {dashboardTotals && (
-            <>
-              <dl className={cn(
-                'grid gap-px border-t border-slate-200/80 bg-slate-100',
-                dashboardTotals.financial ? 'grid-cols-2 @min-[820px]:grid-cols-4' : '@min-[560px]:grid-cols-3'
-              )}>
-                <NetworkMetric label="Students" value={dashboardTotals.students} icon={GraduationCap} tone="bg-blue-50 text-[#1556ad]" />
-                <NetworkMetric label="Active teachers" value={dashboardTotals.teachers} icon={Users} tone="bg-emerald-50 text-emerald-700" />
-                <NetworkMetric label="Classes" value={dashboardTotals.classes} icon={BookOpen} tone="bg-amber-50 text-amber-700" />
-                {dashboardTotals.financial && (
-                  <NetworkMetric label="Collected revenue" value={money(dashboardTotals.revenue)} icon={IndianRupee} tone="bg-rose-50 text-rose-600" />
-                )}
-              </dl>
-              {dashboardTotals.financial && dashboardTotals.revenue == null && (
-                <p className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs leading-5 text-amber-800">
-                  Apply the financial ledger section in schema_school_management.sql to enable recorded payment totals.
-                </p>
+    <SchoolDashboardSurface>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs" aria-labelledby="franchise-overview">
+        <div className="relative isolate overflow-hidden bg-linear-to-r from-white via-[#f7faff] to-[#e8f3ff] px-5 py-6 @min-[660px]:px-7 @min-[660px]:py-7">
+          <h1 id="franchise-overview" className="text-[24px] leading-8 font-semibold tracking-[-0.04em] @min-[660px]:text-[28px]">
+            Franchise overview
+          </h1>
+          <p className="mt-1.5 text-[13px] leading-5 text-slate-600">
+            {allOrgs.length
+              ? `Network totals across ${allOrgs.length} ${allOrgs.length === 1 ? 'school' : 'schools'}.`
+              : 'Manage your school branches here.'}
+          </p>
+          <CampusScene />
+        </div>
+        {dashboardTotals && (
+          <>
+            <dl className={cn(
+              'grid gap-px border-t border-slate-200/80 bg-slate-100',
+              dashboardTotals.financial ? 'grid-cols-2 @min-[820px]:grid-cols-4' : '@min-[560px]:grid-cols-3'
+            )}>
+              <NetworkMetric label="Students" value={dashboardTotals.students} icon={GraduationCap} tone="bg-blue-50 text-[#1556ad]" />
+              <NetworkMetric label="Active teachers" value={dashboardTotals.teachers} icon={Users} tone="bg-emerald-50 text-emerald-700" />
+              <NetworkMetric label="Classes" value={dashboardTotals.classes} icon={BookOpen} tone="bg-amber-50 text-amber-700" />
+              {dashboardTotals.financial && (
+                <NetworkMetric label="Collected revenue" value={money(dashboardTotals.revenue)} icon={IndianRupee} tone="bg-rose-50 text-rose-600" />
               )}
-            </>
-          )}
-        </section>
-        <FranchiseList allOrgs={allOrgs} ownedOrgIds={Array.from(ownedOrgIds)} showCrmLink={showCrmLink} />
-      </div>
-    </div>
+            </dl>
+            {dashboardTotals.financial && dashboardTotals.revenue == null && (
+              <p className="border-t border-amber-100 bg-amber-50 px-5 py-3 text-xs leading-5 text-amber-800">
+                Apply the financial ledger section in schema_school_management.sql to enable recorded payment totals.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+      <FranchiseList allOrgs={allOrgs} ownedOrgIds={Array.from(ownedOrgIds)} showCrmLink={showCrmLink} />
+    </SchoolDashboardSurface>
   )
 }
 

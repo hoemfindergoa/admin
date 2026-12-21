@@ -2,10 +2,11 @@ import { createClient } from "@/utils/supabase/server"
 import { createAdminClient } from "@/utils/supabase/admin"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
-import { ArrowLeft, Package, ShoppingCart, Store, IndianRupee } from "lucide-react"
+import { ArrowLeft, Package, ShoppingCart, Store, IndianRupee, type LucideIcon } from "lucide-react"
 import Link from "next/link"
+import { SchoolDashboardSurface } from "@/components/school-dashboard-surface"
 import { KitOrdersList } from "@/components/kit-orders-list"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { cn } from "@/lib/utils"
 
 export default async function AdminStudentKitsPage() {
   const supabase = createClient(await cookies())
@@ -56,60 +57,46 @@ export default async function AdminStudentKitsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto py-8">
-      <div className="flex items-center gap-4 mb-4">
-        <Link href="/dashboard" className="p-2 rounded-full hover:bg-zinc-100 transition-colors">
-          <ArrowLeft className="h-5 w-5 text-zinc-600" />
+    <SchoolDashboardSurface compact>
+      <header className="flex items-center gap-3">
+        <Link
+          href="/dashboard"
+          aria-label="Back to franchises"
+          title="Back to franchises"
+          className="grid size-9 shrink-0 place-items-center rounded-[9px] border border-slate-200 bg-white text-slate-600 shadow-xs transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-[#1556ad] focus-visible:outline-blue-600"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
         </Link>
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">Student Kit Orders</h1>
-          <p className="text-zinc-500 text-sm mt-1">View all kit orders placed by franchises.</p>
-        </div>
-      </div>
+        <h1 className="text-[22px] font-semibold tracking-[-0.035em] sm:text-[26px]">Student kit orders</h1>
+      </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Orders</CardTitle>
-            <ShoppingCart className="h-4 w-4 text-zinc-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalOrders}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Kits Sold</CardTitle>
-            <Package className="h-4 w-4 text-zinc-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalKitsSold}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-            <IndianRupee className="h-4 w-4 text-zinc-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">₹{totalRevenue.toLocaleString('en-IN')}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Franchises</CardTitle>
-            <Store className="h-4 w-4 text-zinc-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalFranchises || 0}</div>
-          </CardContent>
-        </Card>
-      </div>
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs lg:grid-cols-4">
+        <KitMetric icon={ShoppingCart} tone="bg-blue-50 text-[#1556ad]" label="Total orders" value={totalOrders} />
+        <KitMetric icon={Package} tone="bg-amber-50 text-amber-700" label="Kits sold" value={totalKitsSold} />
+        <KitMetric icon={IndianRupee} tone="bg-emerald-50 text-emerald-700" label="Total revenue" value={`₹${totalRevenue.toLocaleString('en-IN')}`} />
+        <KitMetric icon={Store} tone="bg-rose-50 text-rose-600" label="Total franchises" value={totalFranchises || 0} />
+      </dl>
 
-      <div className="w-full mt-4">
-        <h2 className="text-lg font-semibold text-zinc-900 mb-4">All Orders</h2>
-        <KitOrdersList orders={orders || []} isAdmin={true} />
-      </div>
+      <KitOrdersList orders={orders || []} isAdmin />
+    </SchoolDashboardSurface>
+  )
+}
+
+function KitMetric({ icon: Icon, label, value, tone }: {
+  icon: LucideIcon
+  label: string
+  value: string | number
+  tone: string
+}) {
+  return (
+    <div className="relative min-w-0 bg-white px-3 py-2.5 sm:py-3 sm:pr-4 sm:pl-[68px]">
+      <dt className="text-xs font-medium text-slate-600">
+        <span className={cn('absolute top-1/2 left-4 hidden size-10 -translate-y-1/2 place-items-center rounded-xl sm:grid', tone)}>
+          <Icon aria-hidden="true" className="size-5" />
+        </span>
+        {label}
+      </dt>
+      <dd className="mt-0.5 text-lg leading-6 font-semibold tracking-[-0.035em] wrap-anywhere tabular-nums sm:text-[22px]">{value}</dd>
     </div>
   )
 }

@@ -1,21 +1,100 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Building, Package, Truck, CheckCircle2, IndianRupee, Clock, Receipt, CreditCard, Copy, Printer, Zap } from "lucide-react"
+import {
+  Check, CheckCircle2, Copy, CreditCard, Package, Printer, Receipt, Store, Truck, Zap,
+} from "lucide-react"
 import { updateOrderStatus, acceptOrderWithPricing, updatePaymentDetails } from "@/app/dashboard/student-kits/actions"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { schoolForm } from "@/components/school-form"
 
-export function KitOrderCard({ order, isAdmin = true }: { order: any, isAdmin?: boolean }) {
+export interface KitOrder {
+  id: string
+  status: string
+  organizations: { name: string } | null
+  created_at: string
+  payment_status: string
+  transaction_id: string | null
+  total_amount: number
+  items: {
+    id: string
+    class_name: string
+    quantity: number
+    unit_price: number
+    total_price: number
+  }[]
+}
+
+const steps = [
+  { id: 'PENDING', label: 'Ordered', icon: Package },
+  { id: 'ACCEPTED', label: 'Invoice sent', icon: Receipt },
+  { id: 'DISPATCHING', label: 'Dispatching', icon: Truck },
+  { id: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 },
+]
+
+const statusStyles: Record<string, string> = {
+  PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
+  ACCEPTED: 'bg-blue-50 text-blue-800 ring-blue-200',
+  DISPATCHING: 'bg-violet-50 text-violet-800 ring-violet-200',
+  DELIVERED: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  CANCELLED: 'bg-rose-50 text-rose-700 ring-rose-200',
+}
+
+export function KitOrderStatus({ status }: { status: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[11px] leading-3 font-medium ring-1 ring-inset', statusStyles[status])}>
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      {status[0]}{status.slice(1).toLowerCase()}
+    </span>
+  )
+}
+
+function KitOrderTimeline({ status }: { status: string }) {
+  const current = Math.max(0, steps.findIndex(step => step.id === status))
+  return (
+    <aside className="col-start-2 row-start-1 flex flex-col justify-center border-l border-slate-100 bg-[#F8FBFF] px-2 py-3 @min-[390px]:px-3 @min-[540px]:row-start-2 @min-[650px]:px-5">
+      <h4 className="mb-3 hidden text-xs font-semibold text-slate-700 @min-[390px]:block">Order timeline</h4>
+      <ol aria-label="Order timeline">
+        {steps.map(({ id, label, icon: Icon }, index) => {
+          const done = index < current || status === 'DELIVERED'
+          const active = index === current
+          return (
+            <li key={id} aria-current={active ? 'step' : undefined} className="relative flex items-center gap-1.5 pb-3 last:pb-0 @min-[390px]:gap-2.5">
+              {index !== steps.length - 1 && (
+                <span aria-hidden="true" className={cn('absolute inset-y-0 left-2.5 w-px @min-[390px]:left-3', index < current ? 'bg-emerald-300' : 'bg-slate-200')} />
+              )}
+              <span aria-hidden="true" className={cn(
+                'relative grid size-5 shrink-0 place-items-center rounded-full border @min-[390px]:size-6',
+                done ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : active ? 'border-[#1556ad] bg-[#1556ad] text-white ring-[3px] ring-blue-100'
+                  : 'border-slate-200 bg-white text-slate-400'
+              )}>
+                {done ? <Check className="size-3.5" strokeWidth={2.5} /> : <Icon className="size-3 @min-[390px]:size-3.5" />}
+              </span>
+              <span className={cn('text-[10px] leading-4 font-medium wrap-anywhere @min-[390px]:text-xs', done ? 'text-emerald-800' : active ? 'font-semibold text-[#1556ad]' : 'text-slate-500')}>
+                {label}
+                {done && <span className="sr-only"> completed</span>}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </aside>
+  )
+}
+
+const formatMoney = (amount: number) => `₹${Number(amount || 0).toLocaleString('en-IN')}`
+
+export function KitOrderCard({ order, isAdmin = true, active = true }: { order: KitOrder; isAdmin?: boolean; active?: boolean }) {
   const [isUpdating, setIsUpdating] = useState(false)
-  const [prices, setPrices] = useState<Record<string, number>>(
-    order.items?.reduce((acc: any, item: any) => ({ ...acc, [item.id]: item.unit_price || 1500 }), {}) || {}
+  const [prices, setPrices] = useState<Record<string, number>>(() =>
+    Object.fromEntries((order.items ?? []).map(item => [item.id, item.unit_price || 1500]))
   )
   const [transactionId, setTransactionId] = useState(order.transaction_id || "")
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false)
@@ -41,7 +120,7 @@ export function KitOrderCard({ order, isAdmin = true }: { order: any, isAdmin?: 
     setIsUpdating(true)
     try {
       let totalAmount = 0
-      const itemPrices = order.items.map((item: any) => {
+      const itemPrices = order.items.map((item) => {
         const unitPrice = prices[item.id] || 0
         const totalPrice = unitPrice * item.quantity
         totalAmount += totalPrice
@@ -75,7 +154,7 @@ export function KitOrderCard({ order, isAdmin = true }: { order: any, isAdmin?: 
 
   const quickSetPrices = (amount: number) => {
     const newPrices = { ...prices }
-    order.items?.forEach((item: any) => {
+    order.items?.forEach((item) => {
       newPrices[item.id] = amount
     })
     setPrices(newPrices)
@@ -98,353 +177,276 @@ export function KitOrderCard({ order, isAdmin = true }: { order: any, isAdmin?: 
     }
   }
 
-  const steps = [
-    { id: 'PENDING', label: 'Ordered', icon: Package },
-    { id: 'ACCEPTED', label: 'Invoice Sent', icon: Receipt },
-    { id: 'DISPATCHING', label: 'Dispatching', icon: Truck },
-    { id: 'DELIVERED', label: 'Delivered', icon: CheckCircle2 }
-  ]
+  if (!active) return null
 
-  const currentStepIndex = steps.findIndex(s => s.id === order.status) >= 0 
-    ? steps.findIndex(s => s.id === order.status) 
-    : (order.status === 'CANCELLED' ? -1 : 0)
-
-  const totalAmount = order.total_amount || 0
-  const totalKits = order.items?.reduce((sum: number, item: any) => sum + item.quantity, 0) || 0
+  const pending = order.status === 'PENDING'
+  const cancelled = order.status === 'CANCELLED'
+  const invoiced = !pending && !cancelled
+  const showPricing = isAdmin && pending
+  const canCancel = pending || (isAdmin && !cancelled && order.status !== 'DELIVERED')
   const isPaid = order.payment_status === 'PAID'
+  const totalAmount = order.total_amount || 0
+  const totalKits = order.items?.reduce((sum, item) => sum + item.quantity, 0) || 0
+  const draftTotal = order.items?.reduce((sum, item) => sum + (prices[item.id] || 0) * item.quantity, 0) || 0
 
   return (
-    <Card className="overflow-hidden border-zinc-200/80 shadow-sm hover:shadow-md transition-all group">
-      <CardHeader className="bg-zinc-50/80 border-b border-zinc-100 py-3 px-4 flex flex-col md:flex-row md:items-center justify-between gap-3 space-y-0">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <Building className="h-4 w-4 text-indigo-500" />
-            <span className="font-bold text-[14px] text-zinc-900">{order.organizations?.name || 'Unknown Franchise'}</span>
-          </div>
-          <CardDescription className="text-xs flex items-center gap-2 text-zinc-500 font-medium">
-            <span className="bg-zinc-200/50 text-zinc-700 px-1.5 py-0.5 rounded font-mono cursor-pointer hover:bg-zinc-300 transition-colors" onClick={() => copyToClipboard(order.id, 'Order ID')}>
-              #{order.id.slice(0, 8).toUpperCase()}
+    <article aria-label={`Order ${order.id}`} className="@container min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-xs">
+      <div className={cn('grid', !cancelled && 'grid-cols-[minmax(0,1fr)_100px] @min-[390px]:grid-cols-[minmax(0,1fr)_132px] @min-[650px]:grid-cols-[minmax(0,1fr)_180px]')}>
+        <header className="flex min-w-0 flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 p-3 @min-[540px]:col-span-full @min-[540px]:px-5 @min-[540px]:py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#1556ad] @min-[620px]:grid">
+              <Store aria-hidden="true" className="size-5" />
             </span>
-            <span>•</span>
-            <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {mounted ? new Date(order.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Loading...'}</span>
-          </CardDescription>
-        </div>
-        
-        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
-          {order.status !== 'PENDING' && (
-            <div className="flex flex-col items-end mr-3">
-              <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-400">Total Value</span>
-              <span className="text-[14px] font-bold text-emerald-600 flex items-center">
-                <IndianRupee className="h-3 w-3 mr-0.5" />
-                {Number(totalAmount).toLocaleString('en-IN')}
+            <div className="min-w-0">
+              <h3 className="text-[15px] leading-5 font-semibold tracking-[-0.025em] wrap-anywhere text-slate-950 @min-[540px]:text-[17px]">
+                {order.organizations?.name || 'Unknown franchise'}
+              </h3>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(order.id, 'Order ID')}
+                  title="Copy order ID"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded font-mono text-[11px] text-[#1556ad] hover:underline focus-visible:outline-blue-600"
+                >
+                  #{order.id.slice(0, 8).toUpperCase()} <Copy aria-hidden="true" className="size-3" />
+                </button>
+                <time dateTime={order.created_at}>
+                  {mounted ? new Date(order.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '…'}
+                </time>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <KitOrderStatus status={order.status} />
+            {invoiced && (
+              <span className={cn('text-[11px] font-medium', isPaid ? 'text-emerald-700' : 'text-rose-700')}>
+                {isPaid ? 'Paid' : 'Payment pending'}
+              </span>
+            )}
+            {invoiced && (
+              <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm" className={cn(schoolForm.secondary, 'h-8 gap-1.5 px-2.5 text-xs')}>
+                    <Receipt className="size-3.5" />
+                    Invoice
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="flex max-h-[90dvh] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl border-slate-200 bg-white p-0 sm:max-w-[640px]">
+                  <div id={`invoice-${order.id}`} className="min-h-0 overflow-y-auto bg-white p-4 pt-10 text-slate-900 sm:p-8 sm:pt-11 print:overflow-visible">
+                    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-2xl font-black text-[#1556ad] mb-1">DHEERAJ PLAYSCHOOL</h2>
+                        <DialogTitle className="text-sm font-medium text-slate-500">Student Kits Invoice</DialogTitle>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-bold text-lg mb-1">{order.organizations?.name}</p>
+                        <p className="text-xs text-zinc-500">Order ID: #{order.id.slice(0, 8).toUpperCase()}</p>
+                        <p className="text-xs text-zinc-500">Date: {mounted ? new Date(order.created_at).toLocaleDateString() : '...'}</p>
+                        <Badge variant="outline" className={cn("mt-2 text-[10px]", isPaid ? "border-emerald-200 text-emerald-700 bg-emerald-50" : "border-rose-200 text-rose-700 bg-rose-50")}>
+                          {isPaid ? 'PAID' : 'PAYMENT PENDING'}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    <div className="mb-5 overflow-x-auto rounded-xl border border-slate-200 print:overflow-visible">
+                      <table className="w-full text-sm">
+                        <thead className="bg-zinc-50 border-b border-zinc-200">
+                          <tr>
+                            <th className="text-left px-2 py-2.5 sm:px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Item Details</th>
+                            <th className="text-center px-2 py-2.5 sm:px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Qty</th>
+                            <th className="text-right px-2 py-2.5 sm:px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Unit Price</th>
+                            <th className="text-right px-2 py-2.5 sm:px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-100">
+                          {order.items?.map((item) => (
+                            <tr key={item.id}>
+                              <td className="px-2 py-2.5 sm:px-4 font-medium">{item.class_name} Student Kit</td>
+                              <td className="px-2 py-2.5 sm:px-4 text-center">{item.quantity}</td>
+                              <td className="px-2 py-2.5 sm:px-4 text-right">₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
+                              <td className="px-2 py-2.5 sm:px-4 text-right font-semibold text-zinc-900">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex justify-end mb-8">
+                      <div className="w-64">
+                        <div className="flex justify-between py-2 border-b border-zinc-100">
+                          <span className="text-sm font-medium text-zinc-500">Subtotal</span>
+                          <span className="text-sm font-semibold">₹{Number(totalAmount).toLocaleString('en-IN')}</span>
+                        </div>
+                        <div className="flex justify-between py-3">
+                          <span className="text-base font-bold text-zinc-900">Total Amount</span>
+                          <span className="text-lg font-black text-[#1556ad]">₹{Number(totalAmount).toLocaleString('en-IN')}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isPaid && order.transaction_id && (
+                      <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-lg">
+                        <p className="text-sm font-semibold text-emerald-800 mb-1 flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4" /> Payment Completed
+                        </p>
+                        <p className="text-xs text-emerald-600">Transaction ID: <span className="font-mono bg-emerald-100 px-1.5 py-0.5 rounded">{order.transaction_id}</span></p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-200 p-3">
+                    <Button variant="outline" className={schoolForm.secondary} onClick={() => setIsInvoiceOpen(false)}>Close</Button>
+                    <Button onClick={handlePrint} className={schoolForm.primary}>
+                      <Printer className="h-4 w-4" /> Print / Download PDF
+                    </Button>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+          </div>
+        </header>
+
+        <div className="col-span-full min-w-0 p-3 @min-[540px]:col-span-1 @min-[540px]:p-5">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <h4 className="flex items-center gap-2 text-[13px] font-semibold text-slate-800">
+              Order items
+              <span className="rounded-[6px] bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                {totalKits} {totalKits === 1 ? 'kit' : 'kits'}
+              </span>
+            </h4>
+            {showPricing && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => quickSetPrices(1500)} className="h-7 cursor-pointer gap-1.5 rounded-[7px] bg-blue-50 px-2 text-xs font-medium text-[#1556ad] hover:bg-blue-100 hover:text-blue-900 focus-visible:ring-blue-600">
+                <Zap aria-hidden="true" className="size-3.5" /> Quick set ₹1,500
+              </Button>
+            )}
+          </div>
+
+          <div className="max-h-[max(10rem,calc(100dvh-37rem))] overflow-auto rounded-[10px] border border-slate-200 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin]">
+            <table aria-label="Order items" className="w-full text-left text-xs tabular-nums @min-[650px]:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] text-slate-600">
+                <tr>
+                  <th className="px-2.5 py-2 font-medium @min-[650px]:px-3">Class</th>
+                  <th className="px-1.5 py-2 text-center font-medium">Qty</th>
+                  {(showPricing || !pending) && (
+                    <th className="hidden px-2.5 py-2 text-right font-medium @min-[450px]:table-cell">Unit price</th>
+                  )}
+                  <th className="px-2.5 py-2 text-right font-medium">
+                    {showPricing ? <><span className="@min-[450px]:hidden">Unit price</span><span className="hidden @min-[450px]:inline">Subtotal</span></> : 'Subtotal'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {order.items?.map(item => (
+                  <tr key={item.id} className="hover:bg-slate-50/60">
+                    <td className="px-2.5 py-2.5 font-medium wrap-anywhere @min-[650px]:px-3">{item.class_name}</td>
+                    <td className="px-1.5 py-2 text-center text-slate-600">{item.quantity}</td>
+                    {showPricing ? (
+                      <td className="px-2 py-1.5 text-right">
+                        <div className="relative ml-auto w-[90px] @min-[650px]:w-28">
+                          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-xs text-slate-500">₹</span>
+                          <Input
+                            type="number"
+                            aria-label={`Unit price for ${item.class_name} in rupees`}
+                            className={cn(schoolForm.control, 'h-8 rounded-[7px] py-1 pr-1 pl-5 text-sm font-medium tabular-nums')}
+                            value={prices[item.id] || ''}
+                            onChange={event => setPrices({ ...prices, [item.id]: parseFloat(event.target.value) || 0 })}
+                          />
+                        </div>
+                      </td>
+                    ) : !pending && (
+                      <td className="hidden px-2.5 py-2 text-right text-slate-600 @min-[450px]:table-cell">{formatMoney(item.unit_price)}</td>
+                    )}
+                    <td className={cn('px-2.5 py-2 text-right font-medium wrap-anywhere', showPricing && 'hidden @min-[450px]:table-cell')}>
+                      {showPricing ? formatMoney((prices[item.id] || 0) * item.quantity) : pending ? 'Pending' : formatMoney(item.total_price)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {(showPricing || !pending) && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-slate-500">
+              {showPricing ? 'Invoice total' : 'Total value'}
+              <span className="text-[17px] font-semibold tracking-tight wrap-anywhere text-slate-950 tabular-nums">
+                {formatMoney(showPricing ? draftTotal : totalAmount)}
               </span>
             </div>
           )}
-          {order.status !== 'PENDING' && order.status !== 'CANCELLED' && (
-            <Badge 
-              variant="outline" 
-              className={cn(
-                "px-2 py-0.5 font-bold uppercase tracking-wider text-[9px] border-2 shadow-sm",
-                isPaid ? 'border-emerald-200 text-emerald-700 bg-emerald-50' : 'border-rose-200 text-rose-700 bg-rose-50'
-              )}
-            >
-              {isPaid ? 'PAID' : 'PAYMENT PENDING'}
-            </Badge>
-          )}
-          <Badge 
-            variant="outline" 
-            className={cn(
-              "px-2 py-0.5 font-bold uppercase tracking-wider text-[9px] border-2 shadow-sm",
-              order.status === 'PENDING' ? 'border-amber-200 text-amber-700 bg-amber-50' : 
-              order.status === 'ACCEPTED' ? 'border-indigo-200 text-indigo-700 bg-indigo-50' : 
-              order.status === 'DISPATCHING' ? 'border-blue-200 text-blue-700 bg-blue-50' : 
-              order.status === 'DELIVERED' ? 'border-emerald-200 text-emerald-700 bg-emerald-50' : 
-              'border-red-200 text-red-700 bg-red-50'
-            )}
-          >
-            {order.status}
-          </Badge>
-
-          {/* Invoice Dialog */}
-          {order.status !== 'PENDING' && order.status !== 'CANCELLED' && (
-            <Dialog open={isInvoiceOpen} onOpenChange={setIsInvoiceOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" size="sm" className="h-7 px-2 ml-1 text-xs gap-1">
-                  <Receipt className="h-3 w-3" />
-                  Invoice
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden bg-zinc-50">
-                <div id={`invoice-${order.id}`} className="p-8 bg-white text-zinc-900">
-                  <div className="flex justify-between items-start mb-8">
-                    <div>
-                      <h2 className="text-2xl font-black text-indigo-600 mb-1">DHEERAJ PLAYSCHOOL</h2>
-                      <p className="text-sm text-zinc-500 font-medium">Student Kits Invoice</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="font-bold text-lg mb-1">{order.organizations?.name}</p>
-                      <p className="text-xs text-zinc-500">Order ID: #{order.id.slice(0, 8).toUpperCase()}</p>
-                      <p className="text-xs text-zinc-500">Date: {mounted ? new Date(order.created_at).toLocaleDateString() : '...'}</p>
-                      <Badge variant="outline" className={cn("mt-2 text-[10px]", isPaid ? "border-emerald-200 text-emerald-700 bg-emerald-50" : "border-rose-200 text-rose-700 bg-rose-50")}>
-                        {isPaid ? 'PAID' : 'PAYMENT PENDING'}
-                      </Badge>
-                    </div>
-                  </div>
-                  
-                  <div className="border border-zinc-200 rounded-lg overflow-hidden mb-6">
-                    <table className="w-full text-sm">
-                      <thead className="bg-zinc-50 border-b border-zinc-200">
-                        <tr>
-                          <th className="text-left py-3 px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Item Details</th>
-                          <th className="text-center py-3 px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Qty</th>
-                          <th className="text-right py-3 px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Unit Price</th>
-                          <th className="text-right py-3 px-4 font-bold text-zinc-600 uppercase text-[10px] tracking-wider">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {order.items?.map((item: any) => (
-                          <tr key={item.id}>
-                            <td className="py-3 px-4 font-medium">{item.class_name} Student Kit</td>
-                            <td className="py-3 px-4 text-center">{item.quantity}</td>
-                            <td className="py-3 px-4 text-right">₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
-                            <td className="py-3 px-4 text-right font-semibold text-zinc-900">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  
-                  <div className="flex justify-end mb-8">
-                    <div className="w-64">
-                      <div className="flex justify-between py-2 border-b border-zinc-100">
-                        <span className="text-sm font-medium text-zinc-500">Subtotal</span>
-                        <span className="text-sm font-semibold">₹{Number(totalAmount).toLocaleString('en-IN')}</span>
-                      </div>
-                      <div className="flex justify-between py-3">
-                        <span className="text-base font-bold text-zinc-900">Total Amount</span>
-                        <span className="text-lg font-black text-indigo-600">₹{Number(totalAmount).toLocaleString('en-IN')}</span>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {isPaid && order.transaction_id && (
-                    <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-lg">
-                      <p className="text-sm font-semibold text-emerald-800 mb-1 flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4" /> Payment Completed
-                      </p>
-                      <p className="text-xs text-emerald-600">Transaction ID: <span className="font-mono bg-emerald-100 px-1.5 py-0.5 rounded">{order.transaction_id}</span></p>
-                    </div>
-                  )}
-                </div>
-                <div className="p-4 border-t border-zinc-200 bg-zinc-50 flex justify-end gap-3">
-                  <Button variant="outline" onClick={() => setIsInvoiceOpen(false)}>Close</Button>
-                  <Button onClick={handlePrint} className="gap-2 bg-indigo-600 hover:bg-indigo-700">
-                    <Printer className="h-4 w-4" /> Print / Download PDF
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
         </div>
-      </CardHeader>
+        {!cancelled && <KitOrderTimeline status={order.status} />}
+      </div>
 
-      <CardContent className="p-0">
-        {/* Progress Tracker (Compact) */}
-        {order.status !== 'CANCELLED' && (
-          <div className="px-4 py-4 border-b border-zinc-100 bg-white hidden sm:block">
-            <div className="relative max-w-lg mx-auto">
-              <div className="absolute top-1/2 left-0 w-full h-1 bg-zinc-100 -translate-y-1/2 rounded-full" />
-              <div 
-                className="absolute top-1/2 left-0 h-1 bg-indigo-500 -translate-y-1/2 rounded-full transition-all duration-500"
-                style={{ width: `${currentStepIndex === 0 ? 0 : currentStepIndex === 1 ? 33 : currentStepIndex === 2 ? 66 : 100}%` }}
+      {invoiced && (
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-slate-100 px-3 py-3 @min-[540px]:px-5">
+          {isPaid ? (
+            <>
+              <span className="flex items-center gap-2 text-[13px] font-medium text-emerald-700">
+                <CheckCircle2 aria-hidden="true" className="size-4" /> Payment received
+              </span>
+              {order.transaction_id && (
+                <button
+                  type="button"
+                  aria-label={`Copy transaction ID ${order.transaction_id}`}
+                  title="Copy transaction ID"
+                  onClick={() => copyToClipboard(order.transaction_id!, 'Transaction ID')}
+                  className="flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-[7px] bg-slate-50 px-2 py-1.5 font-mono text-xs wrap-anywhere text-slate-600 hover:bg-blue-50 hover:text-[#1556ad] focus-visible:outline-blue-600"
+                >
+                  {order.transaction_id} <Copy aria-hidden="true" className="size-3.5 shrink-0" />
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <Label htmlFor={`transaction-${order.id}`} className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <CreditCard aria-hidden="true" className="size-4 text-slate-500" />
+                Transaction ID
+              </Label>
+              <Input
+                id={`transaction-${order.id}`}
+                placeholder="e.g. UTR number"
+                value={transactionId}
+                onChange={event => setTransactionId(event.target.value)}
+                className={cn(schoolForm.control, 'h-9 min-w-36 flex-1 @min-[540px]:max-w-[280px]')}
               />
-              <div className="relative flex justify-between">
-                {steps.map((step, index) => {
-                  const isCompleted = index <= currentStepIndex
-                  const isCurrent = index === currentStepIndex
-                  return (
-                    <div key={step.id} className="flex flex-col items-center gap-1.5 bg-white px-2">
-                      <div className={cn(
-                        "h-8 w-8 rounded-full flex items-center justify-center border-2 transition-colors",
-                        isCompleted ? "border-indigo-500 bg-indigo-50 text-indigo-600" : "border-zinc-200 bg-zinc-50 text-zinc-400",
-                        isCurrent && "ring-4 ring-indigo-500/20"
-                      )}>
-                        <step.icon className="h-4 w-4" />
-                      </div>
-                      <span className={cn(
-                        "text-[9px] font-bold uppercase tracking-wider",
-                        isCompleted ? "text-zinc-900" : "text-zinc-400"
-                      )}>
-                        {step.label}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="p-4 bg-zinc-50/40 flex flex-col lg:flex-row gap-5">
-          <div className="flex-1">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Order Items ({totalKits} Kits)</h4>
-              {isAdmin && order.status === 'PENDING' && (
-                <Button variant="ghost" size="sm" onClick={() => quickSetPrices(1500)} className="h-6 px-2 text-[10px] text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50">
-                  <Zap className="h-3 w-3 mr-1" /> Quick set ₹1,500
-                </Button>
-              )}
-            </div>
-            
-            <ul className="space-y-2">
-              {order.items?.map((item: any) => (
-                <li key={item.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 rounded-lg border border-zinc-200/60 bg-white shadow-sm gap-2">
-                  <div className="flex items-center gap-2.5 flex-1">
-                    <div className="h-7 w-7 rounded bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                      <Package className="h-3.5 w-3.5" />
-                    </div>
-                    <div>
-                      <span className="font-semibold text-[13px] text-zinc-900 leading-none">{item.class_name}</span>
-                      <p className="text-[10px] text-zinc-500 font-medium mt-0.5">Student Kit • Qty: {item.quantity}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
-                    {isAdmin && order.status === 'PENDING' ? (
-                      <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                        <Label className="text-[10px] font-bold uppercase text-zinc-400 shrink-0">Price (₹)</Label>
-                        <Input 
-                          type="number" 
-                          className="w-20 h-7 text-xs font-semibold"
-                          value={prices[item.id] || ""}
-                          onChange={(e) => setPrices({...prices, [item.id]: parseFloat(e.target.value) || 0})}
-                        />
-                      </div>
-                    ) : order.status !== 'PENDING' ? (
-                      <div className="text-right">
-                        <div className="text-[9px] text-zinc-400 uppercase font-bold tracking-wider mb-0.5">Subtotal</div>
-                        <span className="font-bold text-[13px] text-zinc-800 flex items-center justify-end">
-                          <IndianRupee className="h-3 w-3 mr-0.5" />
-                          {Number(item.total_price || 0).toLocaleString('en-IN')}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-right text-[10px] text-amber-600 font-bold uppercase bg-amber-50 px-2 py-1 rounded border border-amber-100">
-                        Pending
-                      </div>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-          
-          <div className="w-full lg:w-56 flex flex-col gap-3">
-            {order.status !== 'PENDING' && order.status !== 'CANCELLED' && (
-              <div className={cn("p-3 rounded-lg border shadow-sm transition-colors", isPaid ? "bg-emerald-50/50 border-emerald-100" : "bg-white border-zinc-200")}>
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2.5 flex items-center gap-1.5">
-                  <CreditCard className="h-3.5 w-3.5" />
-                  Payment Details
-                </h4>
-                {isPaid ? (
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-emerald-700 flex items-center gap-1.5">
-                      <CheckCircle2 className="h-4 w-4" /> Paid Successfully
-                    </p>
-                    {order.transaction_id && (
-                      <p className="text-[11px] text-zinc-600 mt-1 flex items-center gap-1">
-                        Txn: <span className="font-mono bg-white border border-emerald-200 px-1 py-0.5 rounded text-emerald-800">{order.transaction_id}</span>
-                        <Button variant="ghost" size="icon" className="h-5 w-5 ml-auto" onClick={() => copyToClipboard(order.transaction_id, 'Transaction ID')}>
-                          <Copy className="h-3 w-3 text-zinc-400" />
-                        </Button>
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    <div className="space-y-1">
-                      <Label className="text-[10px] font-bold uppercase text-zinc-500">Transaction ID</Label>
-                      <Input 
-                        placeholder="e.g. UTR Number" 
-                        value={transactionId}
-                        onChange={(e) => setTransactionId(e.target.value)}
-                        className="h-7 text-xs bg-zinc-50"
-                      />
-                    </div>
-                    <Button 
-                      size="sm" 
-                      className="w-full h-7 text-xs bg-zinc-800 hover:bg-zinc-900 text-white"
-                      disabled={isUpdating || !transactionId.trim()}
-                      onClick={handleSubmitPayment}
-                    >
-                      Submit Payment
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {(isAdmin || order.status === 'PENDING') && (
-              <div className="space-y-1.5">
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 mb-2">
-                  {isAdmin ? "Admin Actions" : "Actions"}
-                </h4>
-                {isAdmin && order.status === 'PENDING' && (
-                  <Button 
-                    onClick={handleAcceptPricing} 
-                    disabled={isUpdating}
-                    size="sm"
-                    className="w-full h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm"
-                  >
-                    Accept & Generate Invoice
-                  </Button>
-                )}
-                {isAdmin && order.status === 'ACCEPTED' && (
-                  <Button 
-                    onClick={() => handleUpdateStatus('DISPATCHING')} 
-                    disabled={isUpdating}
-                    size="sm"
-                    className="w-full h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white"
-                  >
-                    Mark as Dispatching
-                  </Button>
-                )}
-                {isAdmin && order.status === 'DISPATCHING' && (
-                  <Button 
-                    onClick={() => handleUpdateStatus('DELIVERED')} 
-                    disabled={isUpdating}
-                    size="sm"
-                    className="w-full h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                  >
-                    Mark as Delivered
-                  </Button>
-                )}
-                {order.status === 'PENDING' && (
-                  <Button 
-                    onClick={() => handleUpdateStatus('CANCELLED')} 
-                    disabled={isUpdating}
-                    variant="outline"
-                    size="sm"
-                    className="w-full h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
-                  >
-                    Cancel Order
-                  </Button>
-                )}
-                {isAdmin && order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'PENDING' && (
-                  <Button 
-                    onClick={() => handleUpdateStatus('CANCELLED')} 
-                    disabled={isUpdating}
-                    variant="ghost"
-                    size="sm"
-                    className="w-full h-7 text-[10px] uppercase font-bold text-rose-500 hover:text-rose-600 hover:bg-rose-50 mt-2"
-                  >
-                    Cancel Order
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
+              <Button
+                className={cn(schoolForm.secondary, 'h-9 px-3 text-xs text-[#1556ad] hover:bg-blue-50 hover:text-blue-800')}
+                disabled={isUpdating || !transactionId.trim()}
+                onClick={handleSubmitPayment}
+              >
+                Submit payment
+              </Button>
+            </>
+          )}
         </div>
-      </CardContent>
-    </Card>
+      )}
+
+      {canCancel && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-3 py-3 @min-[540px]:px-5">
+          <Button
+            type="button"
+            onClick={() => handleUpdateStatus('CANCELLED')}
+            disabled={isUpdating}
+            variant="ghost"
+            className="h-9 cursor-pointer rounded-[8px] px-2.5 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-rose-600"
+          >
+            Cancel order
+          </Button>
+          {showPricing && (
+            <Button type="button" onClick={handleAcceptPricing} disabled={isUpdating} className={cn(schoolForm.primary, 'h-auto min-h-9 max-w-full px-2 text-xs whitespace-normal @min-[360px]:px-3')}>
+              <Receipt aria-hidden="true" className="size-4" /> Accept &amp; generate invoice
+            </Button>
+          )}
+          {isAdmin && order.status === 'ACCEPTED' && (
+            <Button type="button" onClick={() => handleUpdateStatus('DISPATCHING')} disabled={isUpdating} className={cn(schoolForm.primary, 'h-9 px-3 text-xs')}>
+              <Truck aria-hidden="true" className="size-4" /> Mark as dispatching
+            </Button>
+          )}
+          {isAdmin && order.status === 'DISPATCHING' && (
+            <Button type="button" onClick={() => handleUpdateStatus('DELIVERED')} disabled={isUpdating} className={cn(schoolForm.primary, 'h-9 px-3 text-xs')}>
+              <CheckCircle2 aria-hidden="true" className="size-4" /> Mark as delivered
+            </Button>
+          )}
+        </div>
+      )}
+    </article>
   )
 }

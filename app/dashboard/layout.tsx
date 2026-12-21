@@ -34,7 +34,7 @@ export default async function DashboardRootLayout({
              />
           </div>
         </header>
-        <main className="flex-1 items-start p-4 sm:px-8 sm:py-8 w-full max-w-[1800px] mx-auto has-[#franchise-overview]:max-w-none">
+        <main className="flex-1 items-start p-4 sm:px-8 sm:py-8 w-full max-w-[1800px] mx-auto has-[[data-school-surface]]:max-w-none">
           {children}
         </main>
       </div>

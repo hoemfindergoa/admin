@@ -1,15 +1,19 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState, useTransition } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { BookOpen, GraduationCap, Users, Plus, Trash2, Edit2, CheckCircle2, ChevronRight, School, UserPlus, FileText } from 'lucide-react'
+import {
+  ArrowUpRight, BookOpen, Check, ChevronRight, FileText, GraduationCap, Loader2,
+  Plus, School, Search, Trash2, UserPlus, Users, type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { SchoolDashboardSurface, SchoolPageHeader } from '@/components/school-dashboard-surface'
+import { SchoolFormSection, SchoolSheetContent, SchoolSheetFooter, schoolForm } from '@/components/school-form'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addSchoolClass, addSchoolSection, addSchoolSubject, assignTeacherToSection, assignTeacherToSubject, deleteSchoolClass, deleteSchoolSection, deleteSchoolSubject } from '@/app/dashboard/[orgId]/school/actions'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
@@ -88,7 +92,7 @@ export function SchoolManager({ orgId, initialData }: { orgId: string; initialDa
   const students = data.students.filter((item) => item.section_id === selectedSection?.id)
   const nextSection = SECTION_LETTERS.find((letter) => !sections.some((section) => section.name.trim().toUpperCase() === letter))
 
-  const sectionTeacherNames = data.sectionTeachers.filter((assignment) => assignment.section_id === selectedSectionId).map((assignment) => data.teachers.find((teacher) => teacher.id === assignment.teacher_id)).filter((teacher): teacher is SchoolTeacher => !!teacher)
+  const sectionTeacherNames = data.sectionTeachers.filter((assignment) => assignment.section_id === selectedSection?.id).map((assignment) => data.teachers.find((teacher) => teacher.id === assignment.teacher_id)).filter((teacher): teacher is SchoolTeacher => !!teacher)
 
   const currentTeacherAssignments = teacherTarget?.kind === 'section'
     ? data.sectionTeachers.filter((assignment) => assignment.section_id === teacherTarget.id).map((assignment) => assignment.teacher_id)
@@ -183,458 +187,405 @@ export function SchoolManager({ orgId, initialData }: { orgId: string; initialDa
     })
   }
 
-  return (
-    <div className="flex h-[calc(100vh-80px)] w-full overflow-hidden border rounded-xl bg-white shadow-sm">
-      {/* LEFT SIDEBAR - CLASSES */}
-      <div className="w-[280px] border-r flex flex-col bg-zinc-50/50 shrink-0">
-        <div className="p-4 border-b bg-white flex items-center justify-between">
-          <h2 className="font-semibold text-zinc-900 flex items-center gap-2">
-            <School className="w-4 h-4 text-indigo-500" /> Classes
-          </h2>
-          <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => setClassSheetOpen(true)}>
-            <Plus className="w-4 h-4 text-zinc-600" />
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
-          {data.classes.map((cls) => (
-            <div key={cls.id}>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setSelectedClassId(cls.id)}
-                  className={cn(
-                    "flex-1 flex items-center justify-between px-3 py-2 text-sm rounded-lg font-medium transition-colors",
-                    selectedClassId === cls.id ? "bg-indigo-50 text-indigo-700" : "text-zinc-600 hover:bg-zinc-100"
-                  )}
-                >
-                  <span>{cls.name}</span>
-                  <ChevronRight className={cn("w-4 h-4 transition-transform", selectedClassId === cls.id ? "rotate-90 text-indigo-500" : "opacity-0")} />
-                </button>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-red-500 hover:text-red-600 hover:bg-red-50 shrink-0" onClick={() => handleDeleteClass(cls.id, cls.name)}>
-                  <Trash2 className="w-3.5 h-3.5" />
-                </Button>
-              </div>
+  const availableClasses = CLASS_OPTIONS.filter(name => !data.classes.some(cls => cls.name === name))
+  const studentsHref = `/dashboard/${orgId}/students?class=${selectedClass?.id}&section=${selectedSection?.id}`
+  const classLabel = `${selectedClass?.name} · Section ${selectedSection?.name}`
 
-              {/* SECTIONS UNDER CLASS */}
-              {selectedClassId === cls.id && (
-                <div className="pl-4 mt-1 space-y-1 border-l-2 border-indigo-100 ml-3 py-1">
-                  {sections.map((section) => (
-                    <div key={section.id} className="flex items-center gap-1 pr-1">
-                      <button
-                        onClick={() => setSelectedSectionId(section.id)}
-                        className={cn(
-                          "flex-1 flex items-center gap-2 px-3 py-1.5 text-sm rounded-md font-medium transition-colors",
-                          selectedSectionId === section.id ? "bg-white text-zinc-900 shadow-sm border border-zinc-200/60" : "text-zinc-500 hover:text-zinc-900"
-                        )}
-                      >
-                        <div className={cn("w-1.5 h-1.5 rounded-full", selectedSectionId === section.id ? "bg-indigo-500" : "bg-zinc-300")} />
-                        Section {section.name}
-                      </button>
-                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-400 hover:text-red-600 hover:bg-red-50 shrink-0" onClick={() => handleDeleteSection(section.id, section.name)}>
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  ))}
-                  {nextSection && (
-                    <button
-                      onClick={createSection}
-                      disabled={isPending}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 text-sm rounded-md font-medium text-indigo-600 hover:bg-indigo-50/50"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add Section {nextSection}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-          {data.classes.length === 0 && (
-            <div className="p-4 text-center text-sm text-zinc-500 border border-dashed rounded-lg">
-              No classes added.
-            </div>
-          )}
-        </div>
+  function openTeacherSheet(target: NonNullable<TeacherTarget>) {
+    setTeacherTarget(target)
+    setTeacherId('')
+    setTeacherSheetOpen(true)
+  }
+
+  const addClassButton = (
+    <Button size="sm" onClick={() => setClassSheetOpen(true)} className={cn(schoolForm.primary, 'h-8 gap-1 px-2.5 text-xs')}>
+      <Plus aria-hidden="true" className="size-3.5" /> Add class
+    </Button>
+  )
+  const addSectionButton = nextSection && (
+    <button
+      type="button"
+      disabled={isPending}
+      onClick={createSection}
+      className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#1556ad] hover:bg-blue-50 focus-visible:outline-blue-600 disabled:opacity-50"
+    >
+      <Plus aria-hidden="true" className="size-3.5" /> Add section {nextSection}
+    </button>
+  )
+
+  return (
+    <SchoolDashboardSurface franchise compact>
+      <div className={panel}>
+        <SchoolPageHeader title="Manage school">
+          <p className="flex flex-wrap items-center gap-x-2 tabular-nums">
+            <span>{data.classes.length} {data.classes.length === 1 ? 'class' : 'classes'}</span>
+            <span aria-hidden="true" className="text-slate-400">·</span>
+            <span>{data.sections.length} {data.sections.length === 1 ? 'section' : 'sections'}</span>
+            <span aria-hidden="true" className="text-slate-400">·</span>
+            <span>{data.students.length} {data.students.length === 1 ? 'student' : 'students'}</span>
+          </p>
+        </SchoolPageHeader>
       </div>
 
-      {/* RIGHT MAIN CONTENT */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white">
-        {selectedClass && selectedSection ? (
-          <>
-            <div className="p-6 border-b flex items-center justify-between shrink-0">
-              <div>
-                <h1 className="text-2xl font-bold text-zinc-900">
-                  {selectedClass.name} <span className="text-zinc-400 font-medium">/</span> Section {selectedSection.name}
-                </h1>
-                <div className="mt-1 flex items-center gap-4 text-sm text-zinc-500">
-                  <div className="flex items-center gap-1.5">
-                    <Users className="w-4 h-4" /> {students.length} Students
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <BookOpen className="w-4 h-4" /> {subjects.length} Subjects
-                  </div>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" className="shadow-sm border-zinc-200" onClick={() => {
-                  setTeacherTarget({ kind: 'section', id: selectedSection.id, label: `Section ${selectedSection.name}` })
-                  setTeacherSheetOpen(true)
-                }}>
-                  <GraduationCap className="w-4 h-4 mr-2 text-indigo-500" /> Class Teachers
-                </Button>
-                <Button asChild className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm">
-                  <Link href={`/dashboard/${orgId}/students?class=${selectedClass.id}&section=${selectedSection.id}`}>
-                    Manage Students
-                  </Link>
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              {sectionTeacherNames.length > 0 && (
-                <div className="mb-6 flex flex-wrap gap-2">
-                  {sectionTeacherNames.map(t => (
-                    <div key={t.id} className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-sm font-medium border border-emerald-100">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Class Teacher: {t.name}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 mb-6 bg-zinc-100 p-1 rounded-lg w-fit">
-                <button
-                  onClick={() => setActiveTab('students')}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors",
-                    activeTab === 'students' ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-900"
-                  )}
-                >
-                  <Users className="w-4 h-4" /> Students
-                </button>
-                <button
-                  onClick={() => setActiveTab('subjects')}
-                  className={cn(
-                    "flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors",
-                    activeTab === 'subjects' ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-900"
-                  )}
-                >
-                  <BookOpen className="w-4 h-4" /> Subjects
-                </button>
-              </div>
-
-              <div>
-                {activeTab === 'subjects' && (
-                  <Card className="shadow-sm border-zinc-200 overflow-hidden">
-                    <CardHeader className="border-b bg-zinc-50/80 px-5 py-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <CardTitle className="text-base font-semibold flex items-center gap-2 text-zinc-900">
-                            <div className="p-1.5 bg-blue-100 rounded-md">
-                              <BookOpen className="w-4 h-4 text-blue-600" />
-                            </div>
-                            Subjects
-                          </CardTitle>
-                          <CardDescription className="text-xs mt-1">Manage subjects for this section</CardDescription>
-                        </div>
-                        <Button size="sm" onClick={() => setSubjectSheetOpen(true)} className="bg-blue-600 hover:bg-blue-700 text-white shadow-sm h-8">
-                          <Plus className="w-4 h-4 mr-1" /> Add
-                        </Button>
+      <div className="grid items-start gap-4 @min-[688px]:grid-cols-[235px_minmax(0,1fr)] @min-[1050px]:grid-cols-[270px_minmax(0,1fr)]">
+        <aside className={cn(panel, '@min-[688px]:sticky @min-[688px]:top-[4.5rem]')} aria-label="Classes and sections">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.02em]">
+              <School aria-hidden="true" className="size-[18px] text-[#1556ad]" /> Classes
+            </h2>
+            {addClassButton}
+          </div>
+          {data.classes.length > 0 ? (
+            <>
+              <div className="hidden max-h-[max(9rem,calc(100dvh-10rem))] space-y-1 overflow-y-auto p-2.5 [scrollbar-width:thin] @min-[688px]:block">
+                {data.classes.map(cls => {
+                  const current = selectedClassId === cls.id
+                  return (
+                    <div key={cls.id}>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-expanded={current}
+                          onClick={() => setSelectedClassId(cls.id)}
+                          className={cn(
+                            'flex min-h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1 rounded-[9px] px-3 py-2 text-left text-[13px] font-medium wrap-anywhere transition-colors focus-visible:outline-blue-600',
+                            current ? 'bg-[#eaf2ff] font-semibold text-[#114f9e]' : 'text-slate-700 hover:bg-slate-50'
+                          )}
+                        >
+                          {cls.name}
+                          <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0', current ? 'rotate-90' : 'text-slate-400')} />
+                        </button>
+                        <DeleteAction label={`Delete class ${cls.name}`} onClick={() => handleDeleteClass(cls.id, cls.name)} />
                       </div>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                      <div className="divide-y divide-zinc-100">
-                        {subjects.length > 0 ? subjects.map((subject) => {
-                          const assignedTeachers = data.subjectTeachers.filter(t => t.subject_id === subject.id).map(t => data.teachers.find(teacher => teacher.id === t.teacher_id)).filter((t): t is SchoolTeacher => !!t)
-                          return (
-                            <div key={subject.id} className="p-5 flex items-start justify-between group hover:bg-zinc-50/50 transition-all">
-                              <div>
-                                <div className="font-medium text-sm text-zinc-900 flex items-center gap-2">
-                                  {subject.name}
-                                  {!subject.is_compulsory && <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">Optional</span>}
-                                </div>
-                                <div className="text-xs text-zinc-500 mt-1.5 flex items-center gap-3">
-                                  <span className="flex items-center gap-1"><FileText className="w-3 h-3" /> {subject.knowledge_type || 'Theory'}</span>
-                                  {assignedTeachers.length > 0 ? (
-                                    <span className="text-indigo-600 font-medium flex items-center gap-1 bg-indigo-50 px-1.5 py-0.5 rounded-md">
-                                      <GraduationCap className="w-3.5 h-3.5" /> {assignedTeachers.map(t => t.name).join(', ')}
-                                    </span>
-                                  ) : (
-                                    <span className="text-amber-600 font-medium bg-amber-50 px-1.5 py-0.5 rounded-md">No teacher</span>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => {
-                                  setTeacherTarget({ kind: 'subject', id: subject.id, label: subject.name })
-                                  setTeacherSheetOpen(true)
-                                }}>
-                                  <UserPlus className="w-4 h-4" />
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDeleteSubject(subject.id, subject.name)}>
-                                  <Trash2 className="w-4 h-4" />
-                                </Button>
-                              </div>
-                            </div>
-                          )
-                        }) : (
-                          <div className="py-12 text-center flex flex-col items-center justify-center">
-                            <div className="w-12 h-12 bg-blue-50 rounded-full flex items-center justify-center mb-3">
-                              <BookOpen className="w-6 h-6 text-blue-300" />
-                            </div>
-                            <p className="text-sm font-medium text-zinc-900">No subjects added</p>
-                            <p className="text-xs text-zinc-500 mt-1 max-w-[200px]">Add subjects to start managing the curriculum.</p>
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {activeTab === 'students' && (
-                  <Card className="shadow-sm border-zinc-200 overflow-hidden">
-                    <CardHeader className="border-b bg-zinc-50/80 px-5 py-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <CardTitle className="text-base font-semibold flex items-center gap-2 text-zinc-900">
-                            <div className="p-1.5 bg-fuchsia-100 rounded-md">
-                              <Users className="w-4 h-4 text-fuchsia-600" />
-                            </div>
-                            Students
-                          </CardTitle>
-                          <CardDescription className="text-xs mt-1">Students enrolled in this section</CardDescription>
-                        </div>
-                        <Button size="sm" asChild className="bg-fuchsia-600 hover:bg-fuchsia-700 text-white shadow-sm h-8">
-                          <Link href={`/dashboard/${orgId}/students?class=${selectedClass.id}&section=${selectedSection.id}&add=true`}>
-                            <Plus className="w-4 h-4 mr-1" /> Add
-                          </Link>
-                        </Button>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="p-4 bg-zinc-50/30">
-                      {students.length > 0 ? (
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                          {students.slice(0, 50).map((student) => (
-                            <div
-                              key={student.id}
-                              onClick={() => setSelectedStudentForModal(student)}
-                              className="group flex flex-col items-center justify-center text-center gap-3 p-6 bg-white border border-zinc-200 rounded-2xl shadow-sm hover:shadow-md hover:border-fuchsia-200 transition-all cursor-pointer h-full"
-                            >
-                              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-fuchsia-100 to-indigo-100 border-2 border-fuchsia-200 flex items-center justify-center shrink-0 mb-1 group-hover:scale-105 transition-transform overflow-hidden relative">
-                                {student.avatar_url ? (
-                                  <img src={student.avatar_url} alt={student.student_name} className="w-full h-full object-cover" />
-                                ) : (
-                                  <span className="text-xl font-bold text-fuchsia-700">{student.student_name.charAt(0).toUpperCase()}</span>
-                                )}
-                              </div>
-                              <div className="flex-1 w-full flex flex-col items-center min-w-0 space-y-1">
-                                <div className="font-semibold text-sm text-zinc-900 truncate w-full">{student.student_name}</div>
-                                <div className="text-xs text-zinc-500 truncate max-w-full bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
-                                  {student.admission_number ? `#${student.admission_number}` : 'No ID'}
-                                </div>
-                                {(student.guardian_name || student.phone) && (
-                                  <div className="text-[10px] text-zinc-400 mt-2 line-clamp-1">
-                                    {student.guardian_name && <span>{student.guardian_name} </span>}
-                                    {student.phone && <span>({student.phone})</span>}
-                                  </div>
-                                )}
-                              </div>
+                      {current && (
+                        <div className="my-1 ml-4 space-y-1 border-l border-blue-100 pl-2">
+                          {sections.map(section => (
+                            <div key={section.id} className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                aria-pressed={selectedSection?.id === section.id}
+                                onClick={() => setSelectedSectionId(section.id)}
+                                className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-[13px] font-medium wrap-anywhere text-slate-600 hover:bg-slate-50 focus-visible:outline-blue-600 aria-pressed:bg-blue-50/60 aria-pressed:text-[#1556ad]"
+                              >
+                                <span className={cn('size-1.5 shrink-0 rounded-full', selectedSection?.id === section.id ? 'bg-[#1556ad]' : 'bg-slate-300')} />
+                                Section {section.name}
+                              </button>
+                              <DeleteAction label={`Delete section ${section.name}`} onClick={() => handleDeleteSection(section.id, section.name)} />
                             </div>
                           ))}
-                        </div>
-                      ) : (
-                        <div className="py-12 text-center flex flex-col items-center justify-center bg-white border border-dashed border-zinc-200 rounded-xl">
-                          <div className="w-12 h-12 bg-fuchsia-50 rounded-full flex items-center justify-center mb-3">
-                            <Users className="w-6 h-6 text-fuchsia-300" />
-                          </div>
-                          <p className="text-sm font-medium text-zinc-900">No students found</p>
-                          <p className="text-xs text-zinc-500 mt-1 max-w-[200px]">Add students to see them listed here.</p>
+                          {addSectionButton}
                         </div>
                       )}
-                      {students.length > 50 && (
-                        <div className="mt-4 text-center">
-                          <Button variant="outline" size="sm" asChild className="w-full text-zinc-600 shadow-sm">
-                            <Link href={`/dashboard/${orgId}/students?class=${selectedClass.id}&section=${selectedSection.id}`}>
-                              View all {students.length} students
-                            </Link>
-                          </Button>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Keep the roster close to the top on narrow screens. */}
+              <div className="grid gap-2 p-3 @min-[360px]:grid-cols-2 @min-[688px]:hidden">
+                {selectedClass && (
+                  <SchoolPicker label="Class" items={data.classes} selected={selectedClass} onSelect={setSelectedClassId} onDelete={() => handleDeleteClass(selectedClass.id, selectedClass.name)} />
+                )}
+                {selectedSection && (
+                  <SchoolPicker label="Section" items={sections} selected={selectedSection} onSelect={setSelectedSectionId} onDelete={() => handleDeleteSection(selectedSection.id, selectedSection.name)} />
+                )}
+                {addSectionButton && <div className="col-span-full">{addSectionButton}</div>}
+              </div>
+            </>
+          ) : (
+            <p className="p-5 text-[13px] text-slate-500">No classes added yet.</p>
+          )}
+        </aside>
+
+        <section className={cn(panel, '@container/roster')}>
+          {selectedClass && selectedSection ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 @min-[560px]/roster:px-5">
+                <div className="min-w-0">
+                  <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xl font-semibold tracking-[-0.035em] wrap-anywhere">
+                    {selectedClass.name}
+                    <ChevronRight aria-hidden="true" className="size-4 text-slate-400" />
+                    <span className="text-slate-600">Section {selectedSection.name}</span>
+                  </h2>
+                  <div className="mt-1.5 flex items-start gap-1.5 text-xs leading-5 text-slate-500">
+                    <GraduationCap aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+                    {sectionTeacherNames.length ? (
+                      <p className="wrap-anywhere">
+                        {sectionTeacherNames.length === 1 ? 'Class teacher' : 'Class teachers'} ·{' '}
+                        <span className="font-medium text-emerald-800">{sectionTeacherNames.map(t => t.name).join(', ')}</span>
+                      </p>
+                    ) : 'No class teacher assigned'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    className={cn(schoolForm.secondary, 'h-9 gap-1.5 px-2 text-xs @min-[360px]/roster:px-3')}
+                    onClick={() => openTeacherSheet({ kind: 'section', id: selectedSection.id, label: `Section ${selectedSection.name}` })}
+                  >
+                    <UserPlus aria-hidden="true" className="hidden size-4 text-[#1556ad] @min-[360px]/roster:block" /> Class teachers
+                  </Button>
+                  <Button asChild className={cn(schoolForm.primary, 'h-9 gap-1.5 px-2 text-xs @min-[360px]/roster:px-3')}>
+                    <Link href={studentsHref}>Manage students <ArrowUpRight aria-hidden="true" className="hidden size-4 @min-[360px]/roster:block" /></Link>
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 bg-slate-50/70 px-3 py-2.5 @min-[560px]/roster:px-5">
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Section view">
+                  {(['students', 'subjects'] as const).map(tab => {
+                    const isStudents = tab === 'students'
+                    const Icon = isStudents ? Users : BookOpen
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        aria-pressed={activeTab === tab}
+                        onClick={() => setActiveTab(tab)}
+                        className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[9px] border border-transparent px-2 text-[13px] font-medium text-slate-600 transition-colors hover:text-slate-950 focus-visible:outline-blue-600 aria-pressed:border-slate-200 aria-pressed:bg-white aria-pressed:text-[#114f9e] aria-pressed:shadow-xs @min-[400px]/roster:px-3"
+                      >
+                        <Icon aria-hidden="true" className="hidden size-4 @min-[400px]/roster:block" />
+                        {isStudents ? 'Students' : 'Subjects'}
+                        <span className={cn('rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold tabular-nums', activeTab === tab ? 'bg-blue-50' : 'bg-slate-200/60')}>
+                          {isStudents ? students.length : subjects.length}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {activeTab === 'students' ? (
+                  <Button size="sm" variant="outline" asChild className={addItemStyle}>
+                    <Link href={`${studentsHref}&add=true`} aria-label="Add student">
+                      <Plus aria-hidden="true" className="size-4" /><span className="hidden @min-[360px]/roster:inline">Add student</span>
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" aria-label="Add subject" className={addItemStyle} onClick={() => setSubjectSheetOpen(true)}>
+                    <Plus aria-hidden="true" className="size-4" /><span className="hidden @min-[360px]/roster:inline">Add subject</span>
+                  </Button>
                 )}
               </div>
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-16 h-16 bg-zinc-100 rounded-full flex items-center justify-center mb-4">
-              <School className="w-8 h-8 text-zinc-400" />
-            </div>
-            <h2 className="text-xl font-semibold text-zinc-900">Select a Class and Section</h2>
-            <p className="text-zinc-500 mt-2 max-w-md">Choose a class from the left sidebar to manage its sections, subjects, students, and teachers.</p>
-          </div>
-        )}
+
+              {activeTab === 'subjects' && (
+                subjects.length ? (
+                  <ul className="divide-y divide-slate-100">
+                    {subjects.map(subject => {
+                      const teachers = data.subjectTeachers
+                        .filter(assignment => assignment.subject_id === subject.id)
+                        .map(assignment => data.teachers.find(t => t.id === assignment.teacher_id)?.name)
+                        .filter(Boolean)
+                      return (
+                        <li key={subject.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70 @min-[560px]/roster:px-5">
+                          <div className="min-w-0 space-y-1.5">
+                            <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold wrap-anywhere text-slate-900">
+                              {subject.name}
+                              {!subject.is_compulsory && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">Optional</span>}
+                            </h3>
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs wrap-anywhere text-slate-500">
+                              <span className="flex items-center gap-1"><FileText aria-hidden="true" className="size-3.5 shrink-0" /> {subject.knowledge_type || 'Theory'}</span>
+                              <span className={cn('flex items-center gap-1', teachers.length && 'text-emerald-700')}>
+                                <GraduationCap aria-hidden="true" className="size-4 shrink-0" />
+                                {teachers.length ? teachers.join(', ') : 'No teacher'}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="ml-auto flex items-center gap-1">
+                            <Button
+                              variant="ghost"
+                              aria-label={`Assign teacher to ${subject.name}`}
+                              className="h-8 cursor-pointer gap-1.5 rounded-lg px-2 text-xs text-[#1556ad] hover:bg-blue-50 hover:text-[#10468f]"
+                              onClick={() => openTeacherSheet({ kind: 'subject', id: subject.id, label: subject.name })}
+                            >
+                              <UserPlus aria-hidden="true" className="size-4" /> Assign teacher
+                            </Button>
+                            <DeleteAction label={`Delete subject ${subject.name}`} onClick={() => handleDeleteSubject(subject.id, subject.name)} />
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : <EmptyState icon={BookOpen} title="No subjects yet" detail="Add a subject to start building this section’s curriculum." />
+              )}
+
+              {activeTab === 'students' && (
+                students.length ? (
+                  <div className="space-y-3 p-3 @min-[560px]/roster:p-4">
+                    <div className="grid gap-3 @min-[540px]/roster:grid-cols-2 @min-[840px]/roster:grid-cols-3 @min-[1120px]/roster:grid-cols-4">
+                      {students.slice(0, 50).map(student => (
+                        <button
+                          key={student.id}
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={() => setSelectedStudentForModal(student)}
+                          className="group flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-blue-200 hover:bg-blue-50/40 focus-visible:outline-blue-600"
+                        >
+                          <StudentAvatar student={student} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[13px] font-semibold text-slate-900 group-hover:text-[#1556ad]">{student.student_name}</span>
+                            <span className="block truncate text-xs leading-5 text-[#376ba8] tabular-nums">
+                              {student.admission_number ? `#${student.admission_number}` : 'No ID'}
+                            </span>
+                            {(student.guardian_name || student.phone) && (
+                              <span className="mt-1 flex flex-wrap gap-x-1.5 gap-y-0.5 text-xs wrap-anywhere text-slate-500 tabular-nums">
+                                {student.guardian_name && <span>{student.guardian_name}</span>}
+                                {student.phone && <span>{student.phone}</span>}
+                              </span>
+                            )}
+                          </span>
+                          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-400 group-hover:text-[#1556ad]" />
+                        </button>
+                      ))}
+                    </div>
+                    {students.length > 50 && (
+                      <Button variant="outline" asChild className={cn(schoolForm.secondary, 'w-full')}>
+                        <Link href={studentsHref}>View all {students.length} students</Link>
+                      </Button>
+                    )}
+                  </div>
+                ) : <EmptyState icon={Users} title="No students yet" detail="Add a student to see them in this section." />
+              )}
+            </>
+          ) : (
+            <EmptyState
+              icon={School}
+              title={selectedClass ? `No sections in ${selectedClass.name}` : 'Set up your first class'}
+              detail={selectedClass ? 'Add a section to manage students, subjects and teachers.' : 'Use Add class to choose a class level.'}
+            />
+          )}
+        </section>
       </div>
 
-      {/* ADD CLASS SHEET */}
-      <Sheet open={classSheetOpen} onOpenChange={setClassSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Add a Class</SheetTitle>
-            <SheetDescription>Select a class level to add to this franchise.</SheetDescription>
-          </SheetHeader>
-          <div className="mt-6 space-y-4">
-            <div className="space-y-2">
-              <Label>Class Name</Label>
-              <select
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                value={className}
-                onChange={(e) => setClassName(e.target.value)}
-              >
-                <option value="">Select a class</option>
-                {CLASS_OPTIONS.filter(opt => !data.classes.some(c => c.name === opt)).map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
-                ))}
-              </select>
-            </div>
-            <Button className="w-full" onClick={createClass} disabled={isPending || !className}>
-              Add Class
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
+      <SchoolActionSheet
+        open={classSheetOpen}
+        onOpenChange={setClassSheetOpen}
+        title="Add a class"
+        description="Choose a class level for this school."
+        action="Add class"
+        pending={isPending}
+        disabled={!availableClasses.includes(className)}
+        onSubmit={event => { event.preventDefault(); createClass() }}
+      >
+        <SchoolFormSection icon={School} tone="blue" title="Class level">
+          {availableClasses.length ? (
+            <fieldset className="grid grid-cols-2 gap-2 min-[460px]:grid-cols-3">
+              <legend className="sr-only">Class level</legend>
+              {availableClasses.map(name => (
+                <label key={name} className={cn(choiceStyle, 'justify-between px-3')}>
+                  <input type="radio" name="class" className="peer sr-only" value={name} checked={className === name} onChange={() => setClassName(name)} />
+                  {name}
+                  <Check aria-hidden="true" className="invisible size-4 shrink-0 peer-checked:visible" />
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p className="text-[13px] text-slate-600">All available class levels have been added.</p>
+          )}
+        </SchoolFormSection>
+      </SchoolActionSheet>
 
-      {/* ADD SUBJECT SHEET */}
-      <Sheet open={subjectSheetOpen} onOpenChange={setSubjectSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Add Subject to {selectedSection?.name}</SheetTitle>
-            <SheetDescription>Create a new subject for this section.</SheetDescription>
-          </SheetHeader>
-          <form className="mt-6 space-y-6" onSubmit={createSubject}>
-            <div className="space-y-2">
-              <Label htmlFor="subject-name">Subject Name</Label>
-              <Input id="subject-name" required value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="e.g. Mathematics" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="knowledge-type">Knowledge Type</Label>
-              <Input id="knowledge-type" required value={knowledgeType} onChange={(e) => setKnowledgeType(e.target.value)} placeholder="e.g. Theory, Practical" />
-            </div>
-            <div className="space-y-3">
-              <Label>Subject Type</Label>
-              <RadioGroup value={isCompulsory} onValueChange={setIsCompulsory} className="flex flex-col space-y-1">
-                <div className="flex items-center space-x-2 border p-3 rounded-md cursor-pointer has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-200">
-                  <RadioGroupItem value="true" id="compulsory" />
-                  <Label htmlFor="compulsory" className="flex-1 cursor-pointer">Compulsory Subject</Label>
-                </div>
-                <div className="flex items-center space-x-2 border p-3 rounded-md cursor-pointer has-[:checked]:bg-indigo-50 has-[:checked]:border-indigo-200">
-                  <RadioGroupItem value="false" id="additional" />
-                  <Label htmlFor="additional" className="flex-1 cursor-pointer">Additional / Optional Subject</Label>
-                </div>
-              </RadioGroup>
-            </div>
-            <Button type="submit" className="w-full" disabled={isPending || !subjectName.trim()}>
-              Save Subject
-            </Button>
-          </form>
-        </SheetContent>
-      </Sheet>
-
-      {/* ASSIGN TEACHER SHEET */}
-      <Sheet open={teacherSheetOpen} onOpenChange={setTeacherSheetOpen}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Assign Teacher to {teacherTarget?.label}</SheetTitle>
-            <SheetDescription>Select a teacher from the school staff.</SheetDescription>
-          </SheetHeader>
-          <div className="mt-6 space-y-4">
-            {availableTeachers.length > 0 ? (
-              <div className="space-y-2">
-                <Label>Select Teacher</Label>
-                <select
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={teacherId}
-                  onChange={(e) => setTeacherId(e.target.value)}
-                >
-                  <option value="">Select a teacher...</option>
-                  {availableTeachers.map((t) => (
-                    <option key={t.id} value={t.id}>{t.name} ({t.email})</option>
-                  ))}
-                </select>
-                <Button className="w-full mt-4" onClick={assignTeacher} disabled={isPending || !teacherId}>
-                  Assign Teacher
-                </Button>
-              </div>
-            ) : (
-              <div className="p-4 bg-muted rounded-md text-sm text-center">
-                <p>No available teachers to assign.</p>
-                <Button variant="link" className="mt-2" asChild>
-                  <Link href={`/dashboard/${orgId}/staff`}>Invite more staff</Link>
-                </Button>
-              </div>
-            )}
+      <SchoolActionSheet
+        open={subjectSheetOpen}
+        onOpenChange={setSubjectSheetOpen}
+        title="Add subject"
+        description={classLabel}
+        action="Save subject"
+        pending={isPending}
+        disabled={!subjectName.trim()}
+        onSubmit={createSubject}
+      >
+        <SchoolFormSection icon={BookOpen} tone="blue" title="Subject details">
+          <div className={schoolForm.field}>
+            <Label htmlFor="subject-name" className={schoolForm.label}>Subject name</Label>
+            <Input className={schoolForm.control} id="subject-name" required value={subjectName} onChange={e => setSubjectName(e.target.value)} placeholder="e.g. Mathematics" />
           </div>
-        </SheetContent>
-      </Sheet>
-      {/* STUDENT DETAILS MODAL */}
-      <Dialog open={!!selectedStudentForModal} onOpenChange={(open) => !open && setSelectedStudentForModal(null)}>
-        <DialogContent className="sm:max-w-[425px]">
+          <div className={schoolForm.field}>
+            <Label htmlFor="knowledge-type" className={schoolForm.label}>Knowledge type</Label>
+            <Input className={schoolForm.control} id="knowledge-type" required value={knowledgeType} onChange={e => setKnowledgeType(e.target.value)} placeholder="e.g. Theory, Practical" />
+          </div>
+        </SchoolFormSection>
+        <SchoolFormSection icon={FileText} tone="amber" title="Subject type">
+          <fieldset className="grid gap-2 min-[460px]:grid-cols-2">
+            <legend className="sr-only">Subject type</legend>
+            {['true', 'false'].map(value => (
+              <label key={value} className={choiceStyle}>
+                <input type="radio" name="subject-type" className="size-4 shrink-0 accent-[#1556ad]" value={value} checked={isCompulsory === value} onChange={() => setIsCompulsory(value)} />
+                {value === 'true' ? 'Compulsory' : 'Additional / Optional'}
+              </label>
+            ))}
+          </fieldset>
+        </SchoolFormSection>
+      </SchoolActionSheet>
+
+      <SchoolActionSheet
+        open={teacherSheetOpen}
+        onOpenChange={setTeacherSheetOpen}
+        title="Assign teacher"
+        description={teacherTarget?.kind === 'subject' ? `${teacherTarget.label} · ${classLabel}` : classLabel}
+        action="Assign teacher"
+        pending={isPending}
+        disabled={!availableTeachers.some(t => t.id === teacherId)}
+        onSubmit={event => { event.preventDefault(); assignTeacher() }}
+      >
+        <SchoolFormSection icon={GraduationCap} tone="green" title="Available teachers">
+          {availableTeachers.length ? (
+            <TeacherChoices teachers={availableTeachers} selected={teacherId} onSelect={setTeacherId} />
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-[13px] text-slate-600">
+              <p>No available teachers to assign.</p>
+              <Link className="mt-2 inline-flex items-center gap-1 font-medium text-[#1556ad] hover:underline" href={`/dashboard/${orgId}/staff`}>
+                Invite more staff <ArrowUpRight aria-hidden="true" className="size-4" />
+              </Link>
+            </div>
+          )}
+        </SchoolFormSection>
+      </SchoolActionSheet>
+
+      <Dialog open={!!selectedStudentForModal} onOpenChange={open => !open && setSelectedStudentForModal(null)}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] gap-0 overflow-y-auto rounded-2xl border-slate-200 bg-white p-0 text-slate-950 sm:max-w-[28rem] sm:rounded-2xl [&>button]:cursor-pointer">
           {selectedStudentForModal && (
             <>
-              <DialogHeader>
-                <DialogTitle>Student Information</DialogTitle>
-                <DialogDescription>Details for {selectedStudentForModal.student_name}</DialogDescription>
+              <DialogHeader className="border-b border-slate-100 bg-linear-to-r from-white to-blue-50 p-5 pr-12 text-left">
+                <DialogTitle className="text-[18px] font-semibold tracking-tight">Student information</DialogTitle>
+                <DialogDescription className="sr-only">Details for {selectedStudentForModal.student_name}</DialogDescription>
               </DialogHeader>
-              <div className="flex flex-col items-center gap-4 py-6">
-                <div className="w-24 h-24 rounded-full bg-gradient-to-br from-fuchsia-100 to-indigo-100 border-4 border-white shadow-md flex items-center justify-center shrink-0 overflow-hidden relative">
-                  {selectedStudentForModal.avatar_url ? (
-                    <img src={selectedStudentForModal.avatar_url} alt={selectedStudentForModal.student_name} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-3xl font-bold text-fuchsia-700">{selectedStudentForModal.student_name.charAt(0).toUpperCase()}</span>
-                  )}
-                </div>
-                <div className="text-center">
-                  <h3 className="text-xl font-semibold text-zinc-900">{selectedStudentForModal.student_name}</h3>
-                  <div className="text-sm font-medium text-indigo-600 mt-1 flex items-center justify-center gap-2">
-                    <span className="bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">Class: {selectedClass?.name}</span>
-                    <span className="bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">Section: {selectedSection?.name}</span>
+              <div className="space-y-5 p-5">
+                <div className="flex items-center gap-3">
+                  <StudentAvatar student={selectedStudentForModal} large />
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-semibold tracking-tight wrap-anywhere">{selectedStudentForModal.student_name}</h3>
+                    <p className="mt-0.5 text-[13px] font-medium wrap-anywhere text-[#1556ad]">{classLabel}</p>
                   </div>
                 </div>
-
-                <div className="w-full grid grid-cols-2 gap-4 mt-4 bg-zinc-50 p-4 rounded-xl border border-zinc-100">
+                <dl className="grid grid-cols-2 gap-4 rounded-xl border border-slate-100 bg-slate-50/80 p-4 text-[13px] font-medium wrap-anywhere text-slate-800 tabular-nums [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-normal [&_dt]:text-slate-500">
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Admission No</p>
-                    <p className="text-sm font-medium text-zinc-900">{selectedStudentForModal.admission_number || 'N/A'}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Status</p>
-                    <p className="text-sm font-medium text-zinc-900">
-                      <span className={cn("inline-flex items-center px-1.5 py-0.5 rounded-full text-xs font-medium", selectedStudentForModal.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700')}>
-                        {selectedStudentForModal.status || 'ACTIVE'}
-                      </span>
-                    </p>
+                    <dt>Admission number</dt>
+                    <dd>{selectedStudentForModal.admission_number || 'N/A'}</dd>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Gender</p>
-                    <p className="text-sm font-medium text-zinc-900 capitalize">{selectedStudentForModal.gender?.toLowerCase() || 'N/A'}</p>
+                    <dt>Status</dt>
+                    <dd className={cn('inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold', (selectedStudentForModal.status || 'ACTIVE') === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700')}>
+                      {selectedStudentForModal.status || 'ACTIVE'}
+                    </dd>
                   </div>
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Date of Birth</p>
-                    <p className="text-sm font-medium text-zinc-900">{selectedStudentForModal.date_of_birth || 'N/A'}</p>
+                    <dt>Gender</dt>
+                    <dd className="capitalize">{selectedStudentForModal.gender?.toLowerCase() || 'N/A'}</dd>
                   </div>
-                  <div className="col-span-2">
-                    <p className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400">Guardian</p>
-                    <p className="text-sm font-medium text-zinc-900 flex items-center gap-2">
-                      {selectedStudentForModal.guardian_name || 'N/A'}
-                      {selectedStudentForModal.phone && <span className="text-zinc-500 font-normal">({selectedStudentForModal.phone})</span>}
-                    </p>
+                  <div>
+                    <dt>Date of birth</dt>
+                    <dd>{selectedStudentForModal.date_of_birth || 'N/A'}</dd>
                   </div>
-                </div>
+                  <div className="col-span-2 border-t border-slate-200 pt-3">
+                    <dt>Guardian</dt>
+                    <dd>{selectedStudentForModal.guardian_name || 'N/A'}</dd>
+                    {selectedStudentForModal.phone && <dd className="mt-0.5 font-normal text-slate-600">{selectedStudentForModal.phone}</dd>}
+                  </div>
+                </dl>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setSelectedStudentForModal(null)}>Close</Button>
-                <Button asChild className="bg-fuchsia-600 hover:bg-fuchsia-700 text-white">
-                  <Link href={`/dashboard/${orgId}/students/${selectedStudentForModal.id}`}>
-                    Full Profile & Edit
+              <DialogFooter className="gap-2 border-t border-slate-100 px-5 py-4 sm:space-x-0">
+                <Button variant="outline" className={schoolForm.secondary} onClick={() => setSelectedStudentForModal(null)}>Close</Button>
+                <Button asChild className={schoolForm.primary}>
+                  <Link href={`${studentsHref}&edit=${selectedStudentForModal.id}`}>
+                    Full profile & edit <ArrowUpRight aria-hidden="true" className="size-4" />
                   </Link>
                 </Button>
               </DialogFooter>
@@ -642,6 +593,150 @@ export function SchoolManager({ orgId, initialData }: { orgId: string; initialDa
           )}
         </DialogContent>
       </Dialog>
+    </SchoolDashboardSurface>
+  )
+}
+
+const panel = 'min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs'
+const addItemStyle = cn(schoolForm.secondary, 'h-8 gap-1 px-2.5 text-xs text-[#1556ad] hover:border-blue-200 hover:text-[#10468f]')
+const choiceStyle = 'flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-[10px] border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-700 transition-colors hover:border-slate-300 has-checked:border-blue-300 has-checked:bg-blue-50 has-checked:text-[#114f9e] has-focus-visible:ring-2 has-focus-visible:ring-blue-500'
+
+function DeleteAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      title={label}
+      className="size-8 shrink-0 cursor-pointer rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-rose-400"
+      onClick={onClick}
+    >
+      <Trash2 aria-hidden="true" className="size-3.5" />
+    </Button>
+  )
+}
+
+function EmptyState({ icon: Icon, title, detail }: { icon: LucideIcon; title: string; detail: string }) {
+  return (
+    <div className="flex min-h-56 flex-col items-center justify-center px-5 py-10 text-center">
+      <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-blue-50 text-[#1556ad]">
+        <Icon aria-hidden="true" className="size-6" />
+      </span>
+      <h3 className="text-[15px] font-semibold tracking-tight wrap-anywhere">{title}</h3>
+      <p className="mt-1 max-w-72 text-[13px] leading-5 text-slate-500">{detail}</p>
     </div>
+  )
+}
+
+function StudentAvatar({ student, large }: { student: SchoolData['students'][number]; large?: boolean }) {
+  return (
+    <span className={cn(
+      'grid shrink-0 place-items-center overflow-hidden rounded-full bg-linear-to-br from-blue-50 to-blue-100 font-semibold text-[#1556ad] ring-1 ring-blue-100',
+      large ? 'size-16 text-2xl' : 'size-10 text-base'
+    )}>
+      {student.avatar_url
+        ? <img src={student.avatar_url} alt="" className="size-full object-cover" />
+        : <span aria-hidden="true">{student.student_name.charAt(0).toUpperCase()}</span>}
+    </span>
+  )
+}
+
+type SchoolItem = { id: string; name: string }
+type PickerProps = {
+  label: 'Class' | 'Section'
+  items: SchoolItem[]
+  selected: SchoolItem
+  onSelect: (id: string) => void
+  onDelete: () => void
+}
+
+function SchoolPicker({ label, items, selected, onSelect, onDelete }: PickerProps) {
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <Select value={selected.id} onValueChange={onSelect}>
+        <SelectTrigger aria-label={label} className={schoolForm.control}>
+          <SelectValue>{label === 'Section' && 'Section '}{selected.name}</SelectValue>
+        </SelectTrigger>
+        <SelectContent className={schoolForm.menu}>
+          {items.map(item => (
+            <SelectItem key={item.id} value={item.id}>{label === 'Section' && 'Section '}{item.name}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <DeleteAction label={`Delete ${label.toLowerCase()} ${selected.name}`} onClick={onDelete} />
+    </div>
+  )
+}
+
+type ActionSheetProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  description: string
+  action: string
+  disabled: boolean
+  pending: boolean
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  children: ReactNode
+}
+
+function SchoolActionSheet({ open, onOpenChange, title, description, action, disabled, pending, onSubmit, children }: ActionSheetProps) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SchoolSheetContent title={title} description={description}>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+          <div className={schoolForm.scrollBody}>{children}</div>
+          <SchoolSheetFooter error={null}>
+            <SheetClose asChild>
+              <Button type="button" variant="outline" className={schoolForm.secondary}>Cancel</Button>
+            </SheetClose>
+            <Button type="submit" className={schoolForm.primary} disabled={pending || disabled}>
+              {pending && <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
+              {action}
+            </Button>
+          </SchoolSheetFooter>
+        </form>
+      </SchoolSheetContent>
+    </Sheet>
+  )
+}
+
+function TeacherChoices({ teachers, selected, onSelect }: {
+  teachers: SchoolTeacher[]
+  selected: string
+  onSelect: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const results = teachers.filter(teacher => `${teacher.name} ${teacher.email}`.toLowerCase().includes(query.trim().toLowerCase()))
+
+  return (
+    <>
+      {teachers.length > 6 && (
+        <div className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400" />
+          <Input
+            type="search"
+            aria-label="Find a teacher"
+            className={cn(schoolForm.control, 'pl-9')}
+            placeholder="Search by name or email"
+            value={query}
+            onChange={event => { setQuery(event.target.value); onSelect('') }}
+          />
+        </div>
+      )}
+      <fieldset className="grid min-w-0 gap-2">
+        <legend className="sr-only">Select a teacher</legend>
+        {results.map(teacher => (
+          <label key={teacher.id} className={cn(choiceStyle, 'gap-3 py-3')}>
+            <input type="radio" name="teacher" value={teacher.id} checked={selected === teacher.id} onChange={() => onSelect(teacher.id)} className="size-4 shrink-0 accent-[#1556ad]" />
+            <span className="min-w-0 space-y-0.5 wrap-anywhere">
+              <span className="block font-semibold">{teacher.name}</span>
+              <span className="block text-xs font-normal text-slate-500">{teacher.email}</span>
+            </span>
+          </label>
+        ))}
+        {results.length === 0 && <p role="status" className="py-4 text-center text-[13px] text-slate-500">No matching teachers.</p>}
+      </fieldset>
+    </>
   )
 }

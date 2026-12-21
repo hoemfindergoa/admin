@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 
 // Keep these styles local to school forms, including menus rendered in a portal.
 export const schoolForm = {
+  file: 'h-10 w-full min-w-0 cursor-pointer rounded-[9px] border-slate-200 bg-white px-2 py-1.5 text-[13px] text-slate-600 shadow-xs file:mr-2 file:cursor-pointer file:rounded-md file:bg-blue-50 file:px-2 file:py-1 file:text-xs file:font-medium file:text-[#1556ad] focus-visible:ring-blue-500',
   primary: 'h-10 cursor-pointer gap-2 rounded-[9px] bg-[#1556ad] px-4 text-[13px] font-semibold text-white shadow-sm hover:bg-[#10468f] focus-visible:ring-blue-600 active:bg-[#103d78]',
   secondary: 'h-10 cursor-pointer rounded-[9px] border-slate-200 bg-white px-4 text-[13px] font-medium text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 focus-visible:ring-blue-600',
   scrollBody: 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin] min-[520px]:pr-5 min-[520px]:pl-7 min-[520px]:[scrollbar-gutter:stable]',

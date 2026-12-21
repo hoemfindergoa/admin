@@ -1,0 +1,164 @@
+.rail {
+  --rail: 88px;
+  --gutter: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  flex: 0 0 var(--rail);
+  height: 100dvh;
+}
+
+/* In a franchise, the rail follows the panel's animated width in the flex layout. */
+.rail[data-push="true"] {
+  flex-basis: auto;
+}
+
+.rail[data-push="true"] .panel {
+  position: relative;
+  height: 100%;
+}
+
+.panel {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-inline: var(--gutter);
+  border-right: 1px solid #e2e9f3;
+  background: white;
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 128px;
+  gap: 6px;
+}
+
+.logo {
+  width: calc(var(--rail) - 12px);
+  max-width: none;
+  height: auto;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.portal, .heading {
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.portal {
+  color: #144d95;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.navigation {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.link:focus-visible {
+  outline: 2px solid #0755b2;
+  outline-offset: -2px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 calc(var(--rail) - 2 * var(--gutter) - 1px);
+}
+
+.divider {
+  position: relative;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding-inline: 10px;
+  color: #697b93;
+}
+
+.divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: #e6ecf3;
+}
+
+.heading {
+  position: absolute;
+  padding-right: 10px;
+  background: white;
+}
+
+.heading, .label, .portal {
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.panel:is(:hover, :has(:focus-visible)) {
+  width: min(272px, 90vw);
+  box-shadow: 10px 0 28px -12px rgb(22 54 98 / 18%);
+}
+
+.panel:is(:hover, :has(:focus-visible)) .logo {
+  width: 176px;
+}
+
+.panel:is(:hover, :has(:focus-visible)) :is(.label, .heading, .portal) {
+  opacity: 1;
+}
+
+.panel[data-compact="true"] .link {
+  height: 38px;
+  margin-bottom: 2px;
+}
+
+.panel[data-compact="true"] .divider {
+  height: 26px;
+}
+
+@media (width < 640px) {
+  .rail {
+    --rail: 64px;
+    --gutter: 8px;
+  }
+}
+
+@media (height < 820px) {
+  .panel[data-compact="true"] .brand { height: 104px; }
+  .panel[data-compact="true"] .logo { max-width: 144px; }
+  .panel[data-compact="true"] .link { height: 35px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel { transition: width 200ms ease-out, box-shadow 200ms ease-out; }
+  .logo { transition: width 200ms ease-out; }
+  .heading, .label, .portal { transition: opacity 130ms ease-out; }
+  .link { transition: color 140ms, background-color 140ms; }
+}
