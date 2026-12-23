@@ -1,0 +1,336 @@
+/* next-themes owns the root class and persists the selection across portals. */
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  background: var(--nav-surface, #fff);
+  color: var(--nav-brand, #365372);
+  border: 1px solid var(--nav-border, #e2e8f0);
+  border-radius: 10px;
+  transition: color 150ms, background-color 150ms, border-color 150ms;
+}
+.theme-toggle:hover { background: var(--color-blue-50); color: var(--nav-brand, #1556ad); }
+.theme-toggle:focus-visible { outline: 2px solid var(--nav-brand, #1556ad); outline-offset: 3px; }
+.theme-floating {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  z-index: 35;
+  box-shadow: 0 2px 8px #0f172a12;
+}
+/* The franchise layout renders over the admin layout. Only the front header is interactive. */
+body:has([data-school-nav]) [data-admin-nav] { visibility: hidden; }
+body:has(.theme-inline) .theme-floating,
+html:not(.dark) .theme-sun, html.dark .theme-moon { display: none; }
+html.dark .theme-sun { color: #ffd476; }
+
+@media print {
+  .theme-toggle { display: none; }
+  html.dark { color-scheme: light !important; }
+}
+
+@media screen {
+  html.dark {
+    /* Shared canvas, shadcn controls, menus and daisyUI surfaces. */
+    --background: 222 38% 10%;
+    --foreground: 214 44% 94%;
+    --card: 219 33% 14%;
+    --card-foreground: var(--foreground);
+    --popover: 218 31% 17%;
+    --popover-foreground: var(--foreground);
+    --muted: 218 26% 20%;
+    --muted-foreground: 215 23% 72%;
+    --border: 217 23% 26%;
+    --input: 217 24% 30%;
+    --ring: 213 96% 73%;
+    --primary: 215 74% 51%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 218 26% 22%;
+    --secondary-foreground: var(--foreground);
+    --accent: 215 44% 25%;
+    --accent-foreground: 214 92% 88%;
+    --destructive: 351 73% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --surface: hsl(var(--card));
+    --canvas: hsl(var(--background));
+    --ink: hsl(var(--foreground));
+    --soft-ink: hsl(var(--muted-foreground));
+    --edge: hsl(var(--border));
+    --nav-surface: var(--surface);
+    --nav-border: var(--edge);
+    --nav-brand: #92bfff;
+    --nav-muted: var(--soft-ink);
+    --sidebar-background: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--accent-foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-ring: var(--ring);
+    --color-base-100: var(--surface);
+    --color-base-200: var(--canvas);
+    --color-base-300: var(--edge);
+    --color-base-content: var(--ink);
+    --color-primary: hsl(var(--primary));
+    --color-primary-content: hsl(var(--primary-foreground));
+    --color-secondary: #7953ca;
+    --color-secondary-content: white;
+    --color-accent: #62d4be;
+    --color-accent-content: #052c27;
+    --color-neutral: #324762;
+    --color-neutral-content: var(--ink);
+    --color-error: #fb7185;
+    --color-success: #4ad5a6;
+    --color-info: #74bdff;
+    --color-warning: #f8c468;
+    --color-error-content: #230c11;
+    --color-success-content: #07271c;
+    --color-warning-content: #271806;
+    --color-info-content: #0b1e38;
+
+    /* Neutral scale used by existing tables, skeletons, type and borders. */
+    --color-slate-50: #192536;
+    --color-slate-100: #243247;
+    --color-slate-200: #324259;
+    --color-slate-300: #51647f;
+    --color-slate-400: #93a7c1;
+    --color-slate-500: #a6b7cc;
+    --color-slate-600: #b8c8db;
+    --color-slate-700: #cbd8e9;
+    --color-slate-800: #d9e5f6;
+    --color-slate-900: #eaf1ff;
+    --color-slate-950: #f5f8ff;
+    --color-gray-50: var(--color-slate-50);
+    --color-gray-100: var(--color-slate-100);
+    --color-gray-200: var(--color-slate-200);
+    --color-gray-300: var(--color-slate-300);
+    --color-gray-400: var(--color-slate-400);
+    --color-gray-500: var(--color-slate-500);
+    --color-gray-600: var(--color-slate-600);
+    --color-gray-700: var(--color-slate-700);
+    --color-gray-800: var(--color-slate-800);
+    --color-gray-900: var(--color-slate-900);
+    --color-gray-950: var(--color-slate-950);
+    --color-zinc-50: var(--color-slate-50);
+    --color-zinc-100: var(--color-slate-100);
+    --color-zinc-200: var(--color-slate-200);
+    --color-zinc-300: var(--color-slate-300);
+    --color-zinc-400: var(--color-slate-400);
+    --color-zinc-500: var(--color-slate-500);
+    --color-zinc-600: var(--color-slate-600);
+    --color-zinc-700: var(--color-slate-700);
+    --color-zinc-800: var(--color-slate-800);
+    --color-zinc-900: var(--color-slate-900);
+    --color-zinc-950: var(--color-slate-950);
+    --color-neutral-50: var(--color-slate-50);
+    --color-neutral-100: var(--color-slate-100);
+    --color-neutral-200: var(--color-slate-200);
+    --color-neutral-300: var(--color-slate-300);
+    --color-neutral-400: var(--color-slate-400);
+    --color-neutral-500: var(--color-slate-500);
+    --color-neutral-600: var(--color-slate-600);
+    --color-neutral-700: var(--color-slate-700);
+    --color-neutral-800: var(--color-slate-800);
+    --color-neutral-900: var(--color-slate-900);
+    --color-neutral-950: var(--color-slate-950);
+
+    /* Low-chroma tints keep status and brand colors distinct on dark surfaces. */
+    --color-blue-50: #192f4e;
+    --color-blue-100: #203c63;
+    --color-blue-200: #2e5284;
+    --color-blue-300: #4771aa;
+    --color-indigo-50: #242e50;
+    --color-indigo-100: #2c3b63;
+    --color-indigo-200: #394e80;
+    --color-indigo-300: #586eaa;
+    --color-sky-50: #15334a;
+    --color-sky-100: #1d4260;
+    --color-sky-200: #2a5876;
+    --color-cyan-50: var(--color-sky-50);
+    --color-cyan-100: var(--color-sky-100);
+    --color-cyan-200: var(--color-sky-200);
+    --color-emerald-50: #12352f;
+    --color-emerald-100: #16443c;
+    --color-emerald-200: #245c51;
+    --color-green-50: var(--color-emerald-50);
+    --color-green-100: var(--color-emerald-100);
+    --color-green-200: var(--color-emerald-200);
+    --color-teal-50: var(--color-emerald-50);
+    --color-teal-100: var(--color-emerald-100);
+    --color-teal-200: var(--color-emerald-200);
+    --color-amber-50: #382d1f;
+    --color-amber-100: #4c3920;
+    --color-amber-200: #68502c;
+    --color-orange-50: #3c2a21;
+    --color-orange-100: #503420;
+    --color-orange-200: #67442c;
+    --color-yellow-50: var(--color-amber-50);
+    --color-yellow-100: var(--color-amber-100);
+    --color-yellow-200: var(--color-amber-200);
+    --color-rose-50: #402332;
+    --color-rose-100: #522739;
+    --color-rose-200: #713a4b;
+    --color-red-50: #40252d;
+    --color-red-100: #502a31;
+    --color-red-200: #6a3741;
+    --color-pink-50: var(--color-rose-50);
+    --color-pink-100: var(--color-rose-100);
+    --color-pink-200: var(--color-rose-200);
+    --color-violet-50: #2e264b;
+    --color-violet-100: #3b305c;
+    --color-violet-200: #544576;
+    --color-purple-50: var(--color-violet-50);
+    --color-purple-100: var(--color-violet-100);
+    --color-purple-200: var(--color-violet-200);
+    --color-fuchsia-50: var(--color-violet-50);
+    --color-fuchsia-100: var(--color-violet-100);
+    --color-fuchsia-200: var(--color-violet-200);
+
+    color-scheme: dark;
+    background-color: var(--canvas);
+    color: var(--ink);
+    scrollbar-color: #495d78 var(--canvas);
+  }
+
+  html.dark body { background-color: var(--canvas); color: var(--ink); }
+  @layer base {
+    :where(.dark) *, :where(.dark) ::before, :where(.dark) ::after { border-color: var(--edge); }
+  }
+  html.dark ::selection { background: #305aac; color: white; }
+  html.dark :is(input, select, textarea) { color-scheme: dark; }
+  html.dark option { color: var(--ink); background-color: var(--surface); }
+  html.dark ::placeholder { color: #93a7c1; }
+  html.dark :is(.crm-shell, .crm-leads, .crm-overview) { color: var(--ink); }
+  html.dark .crm-shell { background: var(--canvas); }
+  html.dark .crm-leads :where(input:not([type="checkbox"]), select, textarea) {
+    border-color: var(--edge);
+    color: var(--ink);
+  }
+  html.dark .crm-leads :where(input, select, textarea):hover { border-color: #59708e; }
+  html.dark .crm-loading-wave::after { opacity: .12; }
+  html.dark .crm-sidebar-logo, html.dark img[src*="logonew"] {
+    background-color: #eff5ff;
+    border-radius: 8px;
+    padding: 3px;
+  }
+  html.dark [data-school-surface] { background-color: var(--canvas); }
+  html.dark [data-school-surface] > [aria-hidden]:first-child {
+    background-image: radial-gradient(ellipse at 0% 0%, #132d50, transparent 58%), radial-gradient(ellipse at 100% 96%, #102f32, transparent 54%);
+  }
+  html.dark [data-school-surface] > [aria-hidden]:nth-child(2) { opacity: .17; }
+  html.dark .recharts-cartesian-grid line { stroke: var(--edge); }
+  html.dark .recharts-cartesian-axis-tick text { fill: var(--soft-ink); }
+  html.dark .recharts-tooltip-cursor { fill: #21344d; }
+  html.dark .recharts-default-tooltip {
+    background-color: var(--surface) !important;
+    border-color: var(--edge) !important;
+  }
+
+  /* Override legacy fixed-color utilities without changing button text, photos or logos. */
+  @layer utilities {
+
+    :where(.dark) :is(.bg-white, .focus\:bg-white:focus, .aria-selected\:bg-white[aria-selected=true], .aria-pressed\:bg-white[aria-pressed=true]) {
+      background-color: var(--surface);
+    }
+    :where(.dark) .bg-white\/95 { background-color: hsl(var(--card) / 95%); }
+    :where(.dark) .bg-white\/90 { background-color: hsl(var(--card) / 90%); }
+    :where(.dark) .bg-white\/80 { background-color: hsl(var(--card) / 80%); }
+    :where(.dark) .bg-white\/60 { background-color: hsl(var(--card) / 60%); }
+    :where(.dark) .bg-white\/50 { background-color: hsl(var(--card) / 50%); }
+    :where(.dark) .border-white { border-color: var(--surface); }
+    :where(.dark) .ring-white { --tw-ring-color: var(--surface); }
+    :where(.dark) .bg-slate-950\/30 { background-color: rgb(0 5 13 / 65%); }
+    :where(.dark) :is(.bg-zinc-950, .bg-slate-900, .bg-slate-800, .bg-gray-800, .bg-zinc-900) { background-color: #0c1627; }
+    :where(.dark) :is(.hover\:bg-gray-800, .hover\:bg-zinc-800):hover { background-color: #2e3d53; }
+    :where(.dark) :is(.text-black, .text-zinc-200, .text-zinc-300, .text-slate-300) { color: var(--ink); }
+    :where(.dark) .hover\:text-black:hover { color: white; }
+    :where(.dark) :is(.text-primary, .hover\:text-primary:hover) { color: var(--nav-brand); }
+
+    /* Retain the dark backdrop behind light type in the login illustration. */
+    :where(.dark) .from-zinc-950 { --tw-gradient-from: #080e19; }
+    :where(.dark) .to-zinc-900 { --tw-gradient-to: #1c2e47; }
+    :where(.dark) .from-white { --tw-gradient-from: var(--surface); }
+    :where(.dark) :is(.via-white, [class~="via-[#f7faff]"], [class~="via-[#f5faff]"]) { --tw-gradient-via: var(--surface); }
+    :where(.dark) [class~="via-[#FFF9F0]"] { --tw-gradient-via: #2d2632; }
+    :where(.dark) .to-white { --tw-gradient-to: var(--surface); }
+    :where(.dark) :is([class~="to-[#e8f3ff]"], [class~="to-[#dfedff]"]) { --tw-gradient-to: #213f65; }
+
+    /* School and CRM brand colors, including selected and keyboard states. */
+    :where(.dark) :is([class~="bg-[#fafafa]" i], [class~="bg-[#f6f9fe]"], [class~="bg-[#fffdf6]" i],
+      [class~="bg-[#fdfbf7]"], [class~="bg-[#f9fdf9]"], [class~="bg-[#f9f7f2]"]) { background-color: var(--canvas); }
+    :where(.dark) :is([class~="bg-[#F5F5F5]"], [class~="bg-[#F9FBFE]"], [class~="bg-[#F6F9FD]"], [class~="bg-[#F8FBFF]"]) {
+      background-color: var(--color-slate-50);
+    }
+    :where(.dark) :is([class~="bg-[#E6ECF3]"], [class~="bg-[#E9EEF5]"], [class~="bg-[#DFE7F1]"],
+      [class~="hover:bg-[#FAFAFA]"]:hover, [class~="hover:bg-[#F5F5F5]"]:hover, [class~="hover:bg-[#F3F7FC]"]:hover) {
+      background-color: var(--color-slate-100);
+    }
+    :where(.dark) :is([class~="bg-[#eaf2ff]" i], [class~="bg-[#EDF5FF]"], [class~="bg-[#E5F0FF]"], [class~="bg-[#e0f2fe]"],
+      [class~="aria-pressed:bg-[#eaf2ff]"][aria-pressed=true], [class~="hover:bg-[#EAF2FF]"]:hover) {
+      background-color: var(--color-blue-100);
+    }
+    :where(.dark) [class~="bg-[#FFF1F7]"] { background-color: var(--color-rose-50); }
+    :where(.dark) [class~="bg-[#E8FAF5]"] { background-color: var(--color-emerald-50); }
+    :where(.dark) :is([class~="bg-[#fff9c4]"], [class~="bg-[#fef3c7]"], [class~="bg-[#FCECE6]"]) { background-color: var(--color-amber-50); }
+    :where(.dark) :is([class~="bg-[#171717]"], [class~="bg-[#1556ad]"], [class~="bg-[#0755B2]"]) { background-color: #2364bf; }
+    :where(.dark) :is([class~="hover:bg-[#0A0A0A]"], [class~="hover:bg-[#10468f]"]):hover { background-color: #2a70d3; }
+    :where(.dark) :is([class~="border-[#EAEAEA]"], [class~="border-[#F0F0F0]"], [class~="border-[#E2E9F3]"], [class~="border-[#E6ECF3]"]) {
+      border-color: var(--edge);
+    }
+    :where(.dark) :is([class~="border-[#D4D4D4]"], [class~="hover:border-[#D4D4D4]"]:hover) { border-color: #526786; }
+    :where(.dark) :is([class~="border-[#1556ad]"], [class~="hover:border-[#1556ad]"]:hover, [class~="focus:border-[#D4D4D4]"]:focus) {
+      border-color: var(--nav-brand);
+    }
+    :where(.dark) [class~="border-[#CDDFF9]"] { border-color: var(--color-blue-200); }
+    :where(.dark) [class~="border-[#F6CEE2]"] { border-color: var(--color-rose-200); }
+    :where(.dark) [class~="border-[#AEE6DA]"] { border-color: var(--color-emerald-200); }
+    :where(.dark) :is([class~="text-[#171717]"], [class~="text-[#404040]"], [class~="text-[#3E3431]"], [class~="text-[#253954]"],
+      [class~="text-[#35465E]"], [class~="text-[#172B48]"], [class~="hover:text-[#171717]"]:hover, [class~="hover:text-[#404040]"]:hover) {
+      color: var(--ink);
+    }
+    :where(.dark) :is([class~="text-[#8A8A8A]"], [class~="text-[#737373]"], [class~="text-[#A3A3A3]"], [class~="text-[#666]"],
+      [class~="text-[#52667F]"], [class~="text-[#697B93]"], [class~="text-[#6B7E97]"], [class~="text-[#60738C]"]) { color: var(--soft-ink); }
+    :where(.dark) :is([class~="text-[#1556ad]"], [class~="text-[#245BB5]"], [class~="text-[#4778C4]"], [class~="text-[#1854A0]"],
+      [class~="text-[#275FA8]"], [class~="text-[#144D95]"], [class~="text-[#06499D]"], [class~="text-[#0755B2]"], [class~="text-[#104E9C]"],
+      [class~="text-[#4375b6]"], [class~="text-[#10468f]"], [class~="text-[#084895]"], [class~="text-[#114f9e]"], [class~="text-[#376ba8]"],
+      [class~="text-[#285488]"], [class~="aria-selected:text-[#1556ad]"][aria-selected=true],
+      [class*="aria-pressed:text-[#"][aria-pressed=true], [class*="has-checked:text-[#"]:has(:checked)) {
+      color: var(--nav-brand);
+    }
+    :where(.dark) [class~="file:text-[#1556ad]"]::file-selector-button { color: var(--nav-brand); }
+    :where(.dark) :is([class~="hover:text-[#1556ad]"], [class~="hover:text-[#164594]"], [class~="hover:text-[#103E7F]"],
+      [class~="hover:text-[#06499D]"], [class~="hover:text-[#10468f]"]):hover,
+    :where(.dark) .group:hover [class*="group-hover:text-[#"] { color: #bfdbff; }
+
+    /* Tinted status text stays bright while solid buttons keep white labels. */
+    :where(.dark) :is(.text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-blue-950,
+      .text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) { color: #97c5ff; }
+    :where(.dark) :is(.text-cyan-600, .text-cyan-700, .text-cyan-800, .text-sky-600, .text-sky-700, .text-sky-800) { color: #85dcff; }
+    :where(.dark) :is(.text-emerald-500, .text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900,
+      .text-green-500, .text-green-600, .text-green-700, .text-green-800, .text-green-900, .text-teal-600, .text-teal-700,
+      .text-teal-800, [class~="text-[#128256]"], [class~="text-[#05695D]"]) { color: #72dfbb; }
+    :where(.dark) :is(.text-amber-500, .text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950,
+      .text-orange-500, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900, .text-yellow-600, .text-yellow-700,
+      .text-yellow-800, .text-yellow-900, [class~="text-[#A76B06]"]) { color: #ffcb76; }
+    :where(.dark) :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-rose-500, .text-rose-600,
+      .text-rose-700, .text-rose-800, .text-rose-900, .text-pink-600, .text-pink-700, .text-pink-800, .text-destructive,
+      [class~="text-[#D33060]"], [class~="text-[#C54540]"], [class~="text-[#9D205E]"]) { color: #ff9faf; }
+    :where(.dark) :is(.text-violet-500, .text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900,
+      .text-purple-500, .text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900,
+      .text-fuchsia-600, .text-fuchsia-700, .text-fuchsia-800) { color: #c6b3ff; }
+    :where(.dark) :is([role="option"], [role="menuitem"]):focus { color: var(--ink); }
+    :where(.dark) :is(.text-blue-100, .text-blue-300, .text-teal-100, .text-purple-100, .text-purple-200) { color: #e1ebff; }
+    :where(.dark) :is(.from-yellow-400, .from-yellow-500, .bg-yellow-400):is(.text-purple-900, .text-yellow-900, .text-black),
+    :where(.dark) .bg-yellow-400 .text-black { color: #36224e; }
+    :where(.dark) .bg-clip-text.from-purple-600 { --tw-gradient-from: #c1abff; --tw-gradient-to: #e0d6ff; }
+    :where(.dark) :is(.hover\:text-blue-800, .hover\:text-blue-900, .hover\:text-indigo-600, .hover\:text-cyan-600):hover,
+    :where(.dark) .group:hover .group-hover\:text-blue-700 { color: #bfdbff; }
+    :where(.dark) :is(.hover\:text-emerald-500, .hover\:text-emerald-800):hover { color: #96f7d8; }
+    :where(.dark) :is(.hover\:text-red-500, .hover\:text-red-600, .hover\:text-red-700, .hover\:text-rose-600,
+      .hover\:text-rose-700, .hover\:text-rose-800):hover, :where(.dark) .focus\:text-red-700:focus { color: #ff9faf; }
+  }
+}

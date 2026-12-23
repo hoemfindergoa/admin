@@ -15,6 +15,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { ThemeToggle } from '@/components/theme-toggle'
 
 interface OrgOption {
   id: string
@@ -67,7 +68,7 @@ export function DashboardTopNav({
   }
 
   return (
-    <header className="@container/nav sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:px-6">
+    <header data-school-nav className="@container/nav sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:px-6">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" aria-label={`Switch franchise, ${orgName}`} className={cn(control, '-ml-1 min-w-0 max-w-[24rem] px-1 pr-2')}>
@@ -100,7 +101,7 @@ export function DashboardTopNav({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <span className="hidden items-center gap-1.5 text-xs font-medium text-slate-500 tabular-nums @min-[640px]/nav:flex">
           <Calendar className="size-3.5" aria-hidden="true" />{date}
         </span>
@@ -109,6 +110,7 @@ export function DashboardTopNav({
             <Link href="/crm">Sales CRM <ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>
           </Button>
         )}
+        <ThemeToggle />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Account menu" className="size-8 cursor-pointer rounded-full bg-[#eaf2ff] text-[13px] font-semibold text-[#10468f] ring-1 ring-blue-100 hover:bg-blue-100 focus-visible:ring-blue-500">

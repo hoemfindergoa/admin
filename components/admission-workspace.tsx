@@ -1,203 +1,209 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Link as LinkIcon, Download, FileText, Calendar as CalendarIcon, Users } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { CalendarDays, Check, Copy, FileText, GraduationCap, ListChecks, Loader2, Plus, Printer } from 'lucide-react'
+import { toast } from 'sonner'
+import { createAdmissionForm } from '@/app/dashboard/[orgId]/admission/actions'
+import { SchoolDirectory, DirectorySearch, directory } from '@/components/school-directory'
+import { SchoolFormSection, schoolForm, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-
-import { createAdmissionForm } from '@/app/dashboard/[orgId]/admission/actions'
-import { toast } from 'sonner'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
+import { schoolDateLabel } from '@/lib/school-date'
+import { cn } from '@/lib/utils'
 
 type ClassOption = { id: string; name: string }
 type AdmissionForm = { id: string; name: string; deadline: string; classes: string[] }
+type Props = { orgId: string; classes: ClassOption[]; forms: AdmissionForm[]; today: string; loadFailed?: boolean }
+const grid = '@min-[860px]:grid-cols-[1.2fr_1.3fr_140px_108px_132px]'
+const included = [
+  ['Personal details', 'Student name, date of birth, gender, identity and contact details.'],
+  ['Education', 'Class of admission, previous school, results and special educational needs.'],
+  ['Parents', 'Names, qualifications, occupations, contact details and household income.'],
+  ['Address & guardian', 'Home address, guardian information and emergency contacts.'],
+]
 
-export function AdmissionWorkspace({ orgId, classes, forms = [] }: { orgId: string; classes: ClassOption[]; forms?: AdmissionForm[] }) {
+export function AdmissionWorkspace({ orgId, classes, forms, today, loadFailed }: Props) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [deadline, setDeadline] = useState('')
-  const [selectedClasses, setSelectedClasses] = useState<string[]>([])
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  const toggleClass = (classId: string) => {
-    setSelectedClasses(prev =>
-      prev.includes(classId) ? prev.filter(c => c !== classId) : [...prev, classId]
-    )
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [copied, setCopied] = useState('')
+  const names = new Map(classes.map(c => [c.id, c.name]))
+  function classNames(form: AdmissionForm) {
+    return form.classes.map(id => names.get(id) ?? 'Former class')
   }
+  const active = forms.filter(f => f.deadline >= today).length
+  const term = query.trim().toLowerCase()
+  const results = forms.filter(f => (status === 'all' || (status === 'open') === (f.deadline >= today))
+    && [f.name, ...classNames(f)].some(value => value.toLowerCase().includes(term)))
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsSubmitting(true)
+  async function copyDetails(form: AdmissionForm) {
     try {
-      const formData = new FormData()
-      formData.set('name', name)
-      formData.set('deadline', deadline)
-      formData.set('classes', JSON.stringify(selectedClasses))
-
-      await createAdmissionForm(orgId, formData)
-      toast.success('Admission form created successfully.')
-
-      setName('')
-      setDeadline('')
-      setSelectedClasses([])
-      setOpen(false)
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to create form. Ensure database tables exist.')
-    } finally {
-      setIsSubmitting(false)
+      await navigator.clipboard.writeText([form.name, classNames(form).join(', '), 'Apply by ' + schoolDateLabel(form.deadline)].join('\n'))
+      setCopied(form.id)
+      setTimeout(() => setCopied(id => id === form.id ? '' : id), 2200)
+      toast.success('Form details copied.')
+    } catch {
+      toast.error('Clipboard access is unavailable. Select and copy the details from the list.')
     }
   }
 
-  const openPrintTemplate = () => {
-    // We will redirect to a printable template page.
-    window.open(`/dashboard/${orgId}/admission/template`, '_blank')
+  return (
+    <SchoolDirectory title="Admissions"
+      summary={loadFailed ? 'Admission forms' : `${forms.length} ${forms.length === 1 ? 'form' : 'forms'} · ${active} open · ${forms.length - active} closed`}
+      filters={forms.length ? <>
+        <DirectorySearch label="Search by form name or class" placeholder="Search forms or classes" value={query} onChange={setQuery} />
+        <select aria-label="Form status" className={directory.filter} value={status} onChange={e => setStatus(e.target.value)}>
+          <option value="all">All statuses</option>
+          <option value="open">Open</option>
+          <option value="closed">Closed</option>
+        </select>
+      </> : <h2 className="text-sm font-semibold text-slate-900">Admission forms</h2>}
+      actions={<>
+        <Button asChild variant="outline" className={directory.secondary}>
+          <a href={`/dashboard/${orgId}/admission/template`} target="_blank" rel="noopener noreferrer">
+            <Printer className="size-4" aria-hidden="true" />Paper form
+          </a>
+        </Button>
+        <Button className={directory.primary} onClick={() => setOpen(true)}><Plus className="size-4" />Create form</Button>
+      </>}>
+      {loadFailed ? (
+        <div role="alert" className="space-y-3 p-8 text-center text-sm text-slate-600">
+          <p>Could not load admission forms.</p>
+          <Button className={directory.secondary} variant="outline" onClick={() => router.refresh()}>Try again</Button>
+        </div>
+      ) : !results.length ? (
+        <div className="mx-auto flex max-w-md flex-col items-center px-5 py-12 text-center">
+          <FileText aria-hidden="true" className="mb-4 size-12 rounded-2xl bg-blue-50 p-3 text-[#1556ad]" />
+          <h2 className="text-base font-semibold tracking-tight text-slate-900">{forms.length ? 'No matching forms' : 'No admission forms yet'}</h2>
+          <p className="mt-1 text-[13px] leading-5 text-slate-500">{forms.length
+            ? 'Try another name, class or status.'
+            : 'Create a form to choose eligible classes and set a deadline. For in-person admissions, open the paper form to print or save a PDF.'}</p>
+          {forms.length > 0 && <Button variant="outline" className={cn(directory.secondary, 'mt-4')} onClick={() => { setQuery(''); setStatus('all') }}>Clear filters</Button>}
+        </div>
+      ) : <>
+        <div className={cn(directory.heading, grid)}>
+          <span>Form name</span><span>Eligible classes</span><span>Deadline</span><span>Status</span>
+          <span className="text-right">Actions</span>
+        </div>
+        {results.map(f => {
+          const closed = f.deadline < today
+          const ending = f.deadline === today
+          return (
+            <div key={f.id} className={cn(directory.row, grid, 'grid-cols-[1fr_auto]')}>
+              <div className="col-span-full flex min-w-0 items-center gap-2.5 @min-[860px]:col-span-1">
+                <FileText className="size-9 shrink-0 rounded-xl bg-blue-50 p-2 text-[#1556ad]" aria-hidden="true" />
+                <h2 className="font-semibold wrap-anywhere text-slate-900">{f.name}</h2>
+              </div>
+              <div className="col-span-full flex min-w-0 flex-wrap gap-1 @min-[860px]:col-span-1">
+                {classNames(f).map((label, i) => <span key={f.classes[i]} className={directory.tag}>{label}</span>)}
+              </div>
+              <time className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-600 tabular-nums" dateTime={f.deadline}>
+                <CalendarDays aria-hidden="true" className="size-3.5" />{schoolDateLabel(f.deadline)}
+              </time>
+              <span className={cn('w-fit rounded-full px-2.5 py-1 text-xs font-medium', closed ? 'bg-slate-100 text-slate-600' :
+                ending ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-800')}>
+                {closed ? 'Closed' : ending ? 'Closes today' : 'Open'}
+              </span>
+              <Button variant="outline" aria-label={`Copy details for ${f.name}`} onClick={() => copyDetails(f)}
+                className={cn(directory.secondary, 'col-span-full h-8 justify-self-start text-xs @min-[860px]:col-span-1 @min-[860px]:justify-self-end')}>
+                {copied === f.id ? <><Check className="size-3.5" />Copied</> : <><Copy className="size-3.5" />Copy details</>}
+              </Button>
+            </div>
+          )
+        })}
+      </>}
+      <CreateAdmissionSheet orgId={orgId} classes={classes} today={today} open={open} setOpen={setOpen}
+        onCreated={() => { setQuery(''); setStatus('all'); router.refresh() }} />
+    </SchoolDirectory>
+  )
+}
+
+function CreateAdmissionSheet({ orgId, classes, today, open, setOpen, onCreated }: Pick<Props, 'orgId' | 'classes' | 'today'> & {
+  open: boolean; setOpen: (open: boolean) => void; onCreated: () => void
+}) {
+  const [name, setName] = useState('')
+  const [deadline, setDeadline] = useState('')
+  const [selected, setSelected] = useState<string[]>([])
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending || !name.trim() || !deadline || !selected.length) return
+    setError('')
+    setPending(true)
+    const payload = new FormData(event.currentTarget)
+    payload.set('classes', JSON.stringify(selected))
+    try {
+      await createAdmissionForm(orgId, payload)
+      setName('')
+      setDeadline('')
+      setSelected([])
+      setOpen(false)
+      onCreated()
+      toast.success('Admission form created.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the form. Please retry.')
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">Admissions</h1>
-          <p className="mt-1 text-[14px] font-medium text-zinc-500">Manage online admission campaigns and offline forms.</p>
-        </div>
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={openPrintTemplate} className="border-zinc-200 hover:bg-zinc-50 hover:text-zinc-900 shadow-sm text-[13px] font-semibold h-10">
-            <Download className="mr-2 h-4 w-4 text-zinc-500" />
-            Download Paper Form
-          </Button>
-          <Button onClick={() => setOpen(true)} className="shadow-sm text-[13px] font-semibold h-10 bg-indigo-600 hover:bg-indigo-700">
-            <Plus className="mr-2 h-4 w-4" />
-            Create Admission Form
-          </Button>
-        </div>
-      </div>
-
-      {!forms.length ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-12 text-center shadow-sm flex flex-col items-center">
-          <div className="h-16 w-16 rounded-2xl bg-indigo-50 flex items-center justify-center mb-4 ring-1 ring-indigo-100">
-            <FileText className="h-8 w-8 text-indigo-600" />
-          </div>
-          <h3 className="text-lg font-bold text-zinc-900">No admission forms yet</h3>
-          <p className="mt-2 max-w-md text-[14px] text-zinc-500 font-medium">Create an admission form to start accepting applications online. You can also download a paper template for offline admissions.</p>
-          <Button onClick={() => setOpen(true)} className="mt-6 shadow-sm font-semibold bg-indigo-600 hover:bg-indigo-700">
-            <Plus className="mr-2 h-4 w-4" /> Create your first form
-          </Button>
-        </div>
-      ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {forms.map(form => (
-            <div key={form.id} className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm flex flex-col transition-all hover:border-indigo-300 hover:shadow-md">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/50">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-zinc-900 leading-tight">{form.name}</h3>
-                </div>
+    <Sheet open={open} onOpenChange={value => { if (!pending) { setOpen(value); setError('') } }}>
+      <SchoolSheetContent title="Create admission form" description="Choose classes and a deadline.">
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <fieldset disabled={pending} className={cn(schoolForm.scrollBody, 'min-w-0 flex-1')}>
+            <SchoolFormSection title="Form details" icon={FileText} tone="blue">
+              <div className={schoolForm.field}>
+                <Label htmlFor="admission-name" className={schoolForm.label}>Form name <span className="text-rose-600">*</span></Label>
+                <Input id="admission-name" name="name" required placeholder="e.g. Nursery admissions 2027–28"
+                  value={name} onChange={e => setName(e.target.value)} className={schoolForm.control} />
               </div>
-              <div className="space-y-3 mb-6 flex-1">
-                <div className="flex items-center gap-2 text-[13px] font-medium text-zinc-500">
-                  <CalendarIcon className="h-4 w-4 text-zinc-400" />
-                  Deadline: {new Date(form.deadline).toLocaleDateString()}
-                </div>
-                <div className="flex items-start gap-2 text-[13px] font-medium text-zinc-500">
-                  <Users className="h-4 w-4 text-zinc-400 mt-0.5" />
-                  <span>{form.classes.length} Classes allowed</span>
-                </div>
+              <div className={schoolForm.field}>
+                <Label htmlFor="admission-deadline" className={schoolForm.label}>Application deadline <span className="text-rose-600">*</span></Label>
+                <Input id="admission-deadline" name="deadline" required type="date" value={deadline}
+                  onChange={e => setDeadline(e.target.value)} className={schoolForm.control} />
+                {deadline && deadline < today && <p className="text-xs text-amber-800">This date has passed. The form will appear as closed.</p>}
               </div>
-              <div className="pt-4 border-t border-zinc-100">
-                <Button variant="outline" className="w-full justify-center h-9 text-[13px] font-semibold border-zinc-200 text-zinc-700 hover:bg-zinc-50">
-                  <LinkIcon className="mr-2 h-3.5 w-3.5" /> Copy Public Link
-                </Button>
+            </SchoolFormSection>
+            <SchoolFormSection title="Eligible classes" icon={GraduationCap} tone="green"
+              badge={<span className={directory.tag}>{selected.length} selected</span>}
+              action={<button type="button" className="cursor-pointer text-xs font-semibold text-[#1556ad] hover:underline"
+                onClick={() => setSelected(selected.length === classes.length ? [] : classes.map(c => c.id))}>
+                {selected.length === classes.length ? 'Clear selection' : 'Select all'}
+              </button>}>
+              <div className="grid gap-2 min-[420px]:grid-cols-2">
+                {classes.map(c => (
+                  <label key={c.id} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-[9px] border border-slate-200 px-3 py-2 text-[13px] font-medium wrap-anywhere text-slate-700 hover:border-blue-200 has-checked:border-blue-200 has-checked:bg-blue-50 has-checked:text-[#10468f] has-focus-visible:ring-2 has-focus-visible:ring-blue-500">
+                    <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-[#1556ad]" checked={selected.includes(c.id)}
+                      onChange={e => setSelected(e.target.checked ? [...selected, c.id] : selected.filter(id => id !== c.id))} />
+                    {c.name}
+                  </label>
+                ))}
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto bg-white p-0">
-          <div className="px-6 py-6 border-b border-zinc-100 bg-zinc-50/50">
-            <SheetHeader>
-              <SheetTitle className="text-xl font-bold">Create Admission Form</SheetTitle>
-              <SheetDescription className="text-[13px] font-medium text-zinc-500">Configure a new admission campaign for online registration.</SheetDescription>
-            </SheetHeader>
-          </div>
-          <form onSubmit={handleCreate} className="px-6 py-8 space-y-8">
-            <div className="space-y-6">
-              <div className="space-y-2">
-                <Label className="text-[13px] font-bold text-zinc-900">Name <span className="text-red-500">*</span></Label>
-                <Input
-                  required
-                  placeholder="i.e. Highschool Admission form"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  className="h-10 font-medium"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label className="text-[13px] font-bold text-zinc-900">Deadline <span className="text-red-500">*</span></Label>
-                <Input
-                  required
-                  type="date"
-                  value={deadline}
-                  onChange={e => setDeadline(e.target.value)}
-                  className="h-10 font-medium"
-                />
-              </div>
-
-              <div className="space-y-3">
-                <Label className="text-[13px] font-bold text-zinc-900">Classrooms <span className="text-red-500">*</span></Label>
-                <p className="text-xs text-zinc-500 font-medium -mt-2 mb-3">Select the classes open for admission.</p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {classes.map(c => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => toggleClass(c.id)}
-                      className={`flex items-center justify-center p-3 rounded-xl border text-[13px] font-semibold cursor-pointer transition-all ${selectedClasses.includes(c.id)
-                        ? 'bg-indigo-50 border-indigo-200 text-indigo-700 ring-1 ring-indigo-200'
-                        : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
-                        }`}
-                    >
-                      {c.name}
-                    </button>
-                  ))}
+            </SchoolFormSection>
+            <SchoolFormSection title="Included fields" icon={ListChecks} tone="violet">
+              {included.map(([title, text]) => (
+                <div key={title}>
+                  <p className="text-[13px] font-medium text-slate-800">{title}</p>
+                  <p className="mt-0.5 text-xs leading-5 text-slate-500">{text}</p>
                 </div>
-              </div>
-
-              <div className="space-y-4 pt-4">
-                <Label className="text-[13px] font-bold text-zinc-900 block border-b border-zinc-100 pb-2">Fields Included in this Form (Read-only)</Label>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-zinc-700">1. Personal Details</p>
-                  <p className="text-[12px] text-zinc-500 pl-4">Name, Father's Name, Mother's Name, DOB, Gender, Mobile, Religion, Category, Aadhar, etc.</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-zinc-700">2. Educational Information</p>
-                  <p className="text-[12px] text-zinc-500 pl-4">Class of Admission, Last Institute, Previous Class %, Special Educational Needs.</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-zinc-700">3. Parents</p>
-                  <p className="text-[12px] text-zinc-500 pl-4">Occupation, Qualification, Family Income, Emails.</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[13px] font-semibold text-zinc-700">4. Address & Guardian</p>
-                  <p className="text-[12px] text-zinc-500 pl-4">House/Ward, Village, Post Office, District, State, Pincode. Guardian Details & Emergency Contact.</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="sticky bottom-0 -mx-6 -mb-8 px-6 py-4 bg-white border-t border-zinc-100 flex justify-end gap-3 shadow-[0_-4px_6px_-1px_rgb(0,0,0,0.05)]">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)} className="font-semibold text-zinc-600" disabled={isSubmitting}>Cancel</Button>
-              <Button type="submit" disabled={!name || !deadline || selectedClasses.length === 0 || isSubmitting} className="font-semibold bg-indigo-600 hover:bg-indigo-700">
-                {isSubmitting ? 'Publishing...' : 'Publish Form'}
-              </Button>
-            </div>
-          </form>
-        </SheetContent>
-      </Sheet>
-    </div>
+              ))}
+            </SchoolFormSection>
+          </fieldset>
+          <SchoolSheetFooter error={error}>
+            <SheetClose asChild><Button type="button" variant="outline" disabled={pending} className={schoolForm.secondary}>Cancel</Button></SheetClose>
+            <Button type="submit" disabled={!name.trim() || !deadline || !selected.length || pending} className={schoolForm.primary}>
+              {pending && <Loader2 className="size-4 motion-safe:animate-spin" />}{pending ? 'Creating…' : 'Create form'}
+            </Button>
+          </SchoolSheetFooter>
+        </form>
+      </SchoolSheetContent>
+    </Sheet>
   )
 }

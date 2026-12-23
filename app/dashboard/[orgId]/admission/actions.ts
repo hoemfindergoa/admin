@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { validSchoolDate } from '@/lib/school-date'
 
 export async function createAdmissionForm(orgId: string, formData: FormData) {
   const supabase = createClient(await cookies())
@@ -13,10 +14,11 @@ export async function createAdmissionForm(orgId: string, formData: FormData) {
 
   const [{ data: org }, { data: member }] = await Promise.all([
     supabase.from('organizations').select('owner_id').eq('id', orgId).single(),
-    supabase.from('organization_users').select('role, permissions').eq('org_id', orgId).eq('user_id', user.id).maybeSingle(),
+    supabase.from('organization_users').select('role, permissions, status').eq('org_id', orgId).eq('user_id', user.id).maybeSingle(),
   ])
 
-  const isAdmin = org?.owner_id === user.id || member?.role === 'FRANCHISE_ADMIN' || (Array.isArray(member?.permissions) && member?.permissions.includes('students'))
+  const isAdmin = org?.owner_id === user.id || (member?.status === 'ACTIVE' && (member.role === 'FRANCHISE_ADMIN'
+    || (Array.isArray(member.permissions) && member.permissions.includes('students'))))
 
   if (!isAdmin) {
     throw new Error('You do not have permission to create admission forms.')
@@ -26,7 +28,8 @@ export async function createAdmissionForm(orgId: string, formData: FormData) {
   const deadline = String(formData.get('deadline') ?? '').trim()
   const classes = JSON.parse(String(formData.get('classes') ?? '[]'))
 
-  if (!name || !deadline || !classes.length) {
+  if (!name || !validSchoolDate(deadline) || !Array.isArray(classes) || !classes.length
+    || classes.some(id => typeof id !== 'string' || !id.trim())) {
     throw new Error('Please fill in all required fields.')
   }
 

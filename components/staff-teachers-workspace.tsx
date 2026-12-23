@@ -82,14 +82,14 @@ export function StaffTeachersWorkspace({ orgId, data }: { orgId: string; data: S
   return (
     <SchoolDirectory
       title="Staff & Teachers"
-      summary={`${active} active · ${data.teachers.length - active} invitations pending · ${teachers.length} shown`}
+      summary={`${active} active · ${data.teachers.length - active} pending · ${teachers.length} shown`}
       actions={
         <Button className={directory.primary} onClick={() => { setError(''); setAvatarFile(null); setOpen(true) }}>
           <UserPlus className="size-4" aria-hidden="true" /> Add teacher
         </Button>
       }
       filters={<>
-        <DirectorySearch label="Search teachers by name, email or phone" value={query} onChange={setQuery} />
+        <DirectorySearch label="Search teachers by name, email or phone" placeholder="Search teachers" value={query} onChange={setQuery} />
         <select className={directory.filter} aria-label="Teacher status" value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>

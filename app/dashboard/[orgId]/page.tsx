@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { DashboardInteractive } from '@/components/dashboard-interactive'
+import { schoolToday } from '@/lib/school-date'
 
 export default async function FranchiseDashboardPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params
@@ -52,7 +53,7 @@ export default async function FranchiseDashboardPage({ params }: { params: Promi
     .limit(5)
 
   // 4. Fetch Today's Attendance Stats
-  const todayDateStr = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`
+  const todayDateStr = schoolToday()
   
   // Get all attendance for today
   const { data: attendance } = await admin.from('school_attendance')

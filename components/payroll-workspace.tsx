@@ -1,22 +1,41 @@
 'use client'
 
-import { useState } from 'react'
-import { Banknote, FileText, Settings, Users, CheckCircle2, AlertCircle, Plus, Upload, Download, DollarSign, Building } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
+import { useState, useTransition } from 'react'
+import {
+  Banknote, CalendarDays, Clock, Download, FileText, History, Landmark,
+  LayoutDashboard, Pencil, Settings, Users, Wallet,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { type getPayrollData, updateStaffCompensation, updatePayrollSettings, runPayroll } from '@/app/dashboard/[orgId]/payroll/actions'
+import { SchoolDashboardSurface } from '@/components/school-dashboard-surface'
+import { directory, PersonAvatar } from '@/components/school-directory'
+import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
+import { OperationsEmpty, OperationsHeader, OperationsMetrics, operationsPanel, PanelHeading } from '@/components/school-operations'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFooter } from '@/components/ui/sheet'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { updateStaffCompensation, updatePayrollSettings, runPayroll } from '@/app/dashboard/[orgId]/payroll/actions'
-import { useTransition } from 'react'
+import { schoolDateLabel } from '@/lib/school-date'
+import { cn } from '@/lib/utils'
 
-export function PayrollWorkspace({ orgId, data }: { orgId: string, data: any }) {
+type Payroll = Awaited<ReturnType<typeof getPayrollData>>
+type Employee = Payroll['staff'][number]
+const tabs = [
+  { value: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { value: 'staff', label: 'Staff salaries', icon: Users },
+  { value: 'runs', label: 'Pay runs', icon: History },
+  { value: 'taxes', label: 'Taxes & settings', icon: Settings },
+]
+
+const salaryGrid = '@min-[900px]:grid-cols-[minmax(160px,1.5fr)_repeat(4,minmax(90px,1fr))_74px]'
+const ruleOptions = [['state', 'State default (auto)'], ['fixed', 'Fixed amount'], ['none', 'Not applicable']] as const
+const taxRegimes = [['new', 'New tax regime'], ['old', 'Old tax regime']] as const
+
+export function PayrollWorkspace({ orgId, data }: { orgId: string; data: Payroll }) {
   const [activeTab, setActiveTab] = useState('overview')
-  const [selectedStaff, setSelectedStaff] = useState<any>(null)
+  const [selectedStaff, setSelectedStaff] = useState<Employee | null>(null)
   const [isStaffSheetOpen, setIsStaffSheetOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -25,304 +44,260 @@ export function PayrollWorkspace({ orgId, data }: { orgId: string, data: any }) 
       try {
         await runPayroll(orgId)
         toast.success('Payroll run completed successfully. Slips have been generated.')
-      } catch (e: any) {
-        toast.error(e.message)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not run payroll.')
       }
     })
   }
 
   const handleSyncBank = () => {
-    toast.success('Bank integration synced successfully.')
+    toast.success('Bank sync preview complete. No bank data was transferred.')
+  }
+
+  function saveSettings(formData: FormData) {
+    const pfPercentage = Number(formData.get('pfPercentage')) || 12
+    const ptRule = String(formData.get('ptRule') || 'state')
+    startTransition(async () => {
+      try {
+        await updatePayrollSettings(orgId, { pfPercentage, ptRule })
+        toast.success('Settings saved successfully.')
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not save settings.')
+      }
+    })
+  }
+
+  function saveCompensation(formData: FormData) {
+    if (!selectedStaff) return
+    const baseSalary = Number(formData.get('baseSalary')) || 0
+    const allowances = Number(formData.get('allowances')) || 0
+    const deductions = Number(formData.get('deductions')) || 0
+    const bankAccount = String(formData.get('bankAccount') || '')
+    const taxRegime = String(formData.get('taxRegime') || 'new')
+    startTransition(async () => {
+      try {
+        await updateStaffCompensation(orgId, selectedStaff.id, { baseSalary, allowances, deductions, bankAccount, taxRegime })
+        toast.success('Compensation updated successfully.')
+        setIsStaffSheetOpen(false)
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : 'Could not update compensation.')
+      }
+    })
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Payroll Management</h1>
-          <p className="mt-1 text-muted-foreground">Automated payroll, tax calculations, and bank integration.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleSyncBank} disabled={isPending}>
-            <Building className="mr-2 h-4 w-4" />
-            Sync Bank
-          </Button>
-          <Button onClick={handleRunPayroll} disabled={isPending}>
-            <Banknote className="mr-2 h-4 w-4" />
-            Run Payroll
-          </Button>
-        </div>
-      </div>
+    <SchoolDashboardSurface compact franchise>
+      <OperationsHeader title="Payroll">Staff salaries, pay runs and tax settings</OperationsHeader>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="mb-4">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="staff">Staff Salaries</TabsTrigger>
-          <TabsTrigger value="runs">Pay Runs</TabsTrigger>
-          <TabsTrigger value="taxes">Taxes & Settings</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="space-y-6">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Total Payroll (Oct)</CardTitle>
-                <DollarSign className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">₹1,16,500</div>
-                <p className="text-xs text-muted-foreground">+2.1% from last month</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Next Run Date</CardTitle>
-                <Banknote className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">Oct 31, 2026</div>
-                <p className="text-xs text-muted-foreground">Draft mode</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Pending Payouts</CardTitle>
-                <AlertCircle className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">0</div>
-                <p className="text-xs text-muted-foreground">All clear</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium">Active Staff</CardTitle>
-                <Users className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{data.staff.length}</div>
-                <p className="text-xs text-muted-foreground">Registered on payroll</p>
-              </CardContent>
-            </Card>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 space-y-4">
+        <div className={operationsPanel}>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 @min-[660px]:px-4">
+            <TabsList aria-label="Payroll views" className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 @min-[540px]:flex @min-[540px]:w-auto">
+              {tabs.map(({ value, label, icon: Icon }) => (
+                <TabsTrigger key={value} value={value}
+                  className="h-8 cursor-pointer gap-1.5 rounded-lg px-2 text-xs text-slate-600 hover:text-slate-900 focus-visible:ring-blue-500 aria-selected:text-[#1556ad] data-[state=active]:bg-card data-[state=active]:shadow-xs @min-[540px]:px-3 @min-[540px]:text-[13px]">
+                  <Icon aria-hidden="true" className="hidden size-4 @min-[440px]:block" />{label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={handleSyncBank} disabled={isPending} className={cn(directory.secondary, 'px-2 text-xs @min-[380px]:px-3 @min-[380px]:text-[13px]')}
+                title="Preview only. Bank integration is not connected.">
+                <Landmark className="hidden size-4 @min-[380px]:block" />Sync bank <span className="text-[11px] text-slate-500">(preview)</span>
+              </Button>
+              <Button onClick={handleRunPayroll} disabled={isPending} className={cn(directory.primary, 'px-2 text-xs @min-[380px]:px-3 @min-[380px]:text-[13px]')}>
+                <Banknote className="size-4" />Run payroll
+              </Button>
+            </div>
           </div>
-          
-          <Card className="col-span-4">
-            <CardHeader>
-              <CardTitle>Recent Pay Runs</CardTitle>
-              <CardDescription>A summary of your latest payroll cycles.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-8">
-                {data.payRuns.map((run: any) => (
-                  <div key={run.id} className="flex items-center">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium leading-none">{run.month}</p>
-                      <p className="text-sm text-muted-foreground">{run.date}</p>
-                    </div>
-                    <div className="ml-auto font-medium text-right">
-                      <div className="mb-1">₹{run.totalAmount.toLocaleString()}</div>
-                      <Badge variant={run.status === 'Paid' ? 'secondary' : 'outline'} className={run.status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : ''}>
-                        {run.status}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          {activeTab === 'overview' && (
+            <OperationsMetrics metrics={[
+              { label: 'Total payroll (Oct)', value: '₹1,16,500', detail: '+2.1% from last month', icon: Banknote, tone: 'blue', sample: true },
+              { label: 'Next run date', value: '31 Oct 2026', detail: 'Draft mode', icon: CalendarDays, tone: 'violet', sample: true },
+              { label: 'Pending payouts', value: '0', detail: 'All clear', icon: Clock, tone: 'amber', sample: true },
+              { label: 'Staff', value: data.staff.length, detail: 'Registered on payroll', icon: Users, tone: 'green' },
+            ]} />
+          )}
+        </div>
+        <TabsContent value="overview">
+          <RunList data={data} />
         </TabsContent>
 
-        <TabsContent value="staff" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Staff Salaries & Compensation</CardTitle>
-              <CardDescription>Manage base salaries, allowances, and deductions for your team.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="rounded-md border">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/50 border-b">
-                    <tr>
-                      <th className="p-4 text-left font-medium">Employee</th>
-                      <th className="p-4 text-left font-medium">Base Salary</th>
-                      <th className="p-4 text-left font-medium">Allowances</th>
-                      <th className="p-4 text-left font-medium">Deductions</th>
-                      <th className="p-4 text-left font-medium">Net Salary</th>
-                      <th className="p-4 text-right font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.staff.map((employee: any) => (
-                      <tr key={employee.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="p-4">
-                          <div className="font-medium">{employee.name}</div>
-                          <div className="text-xs text-muted-foreground">{employee.role}</div>
-                        </td>
-                        <td className="p-4">₹{employee.baseSalary.toLocaleString()}</td>
-                        <td className="p-4 text-emerald-600">+₹{employee.allowances.toLocaleString()}</td>
-                        <td className="p-4 text-rose-600">-₹{employee.deductions.toLocaleString()}</td>
-                        <td className="p-4 font-semibold">₹{employee.netSalary.toLocaleString()}</td>
-                        <td className="p-4 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => {
-                            setSelectedStaff(employee)
-                            setIsStaffSheetOpen(true)
-                          }}>
-                            Edit
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="runs" className="space-y-6">
-           <Card>
-            <CardHeader>
-              <CardTitle>Payroll History</CardTitle>
-              <CardDescription>View past pay runs and download salary slips.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {data.payRuns.map((run: any) => (
-                  <div key={run.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
-                    <div>
-                      <h4 className="font-semibold">{run.month} Payroll</h4>
-                      <p className="text-sm text-muted-foreground">Processed on {run.date} · {data.staff.length} Employees</p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <div className="font-bold">₹{run.totalAmount.toLocaleString()}</div>
-                        <Badge variant={run.status === 'Paid' ? 'secondary' : 'outline'}>{run.status}</Badge>
-                      </div>
-                      <Button variant="outline" size="sm" title="Download Reports">
-                        <Download className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="taxes" className="space-y-6">
-          <Card>
-            <form action={(formData) => {
-              const pfPercentage = Number(formData.get('pfPercentage')) || 12
-              const ptRule = String(formData.get('ptRule') || 'state')
-              startTransition(async () => {
-                try {
-                  await updatePayrollSettings(orgId, { pfPercentage, ptRule })
-                  toast.success('Settings saved successfully.')
-                } catch (e: any) {
-                  toast.error(e.message)
-                }
-              })
-            }}>
-              <CardHeader>
-                <CardTitle>Tax & Statutory Settings</CardTitle>
-                <CardDescription>Configure PF, TDS, Professional Tax and other compliance settings.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>PF Deduction Percentage</Label>
-                    <Input defaultValue={data.settings?.pf_percentage || "12"} name="pfPercentage" type="number" step="0.01" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Professional Tax Setup</Label>
-                    <Select defaultValue={data.settings?.pt_rule || "state"} name="ptRule">
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select rule" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="state">State Default (Auto)</SelectItem>
-                        <SelectItem value="fixed">Fixed Amount</SelectItem>
-                        <SelectItem value="none">Not Applicable</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
+        <TabsContent value="staff" className={operationsPanel}>
+          <PanelHeading title="Staff salaries" icon={Users} tone="green" trailing={<span className={directory.tag}>{data.staff.length} staff</span>} />
+          {!data.staff.length ? (
+            <OperationsEmpty icon={Users} title="No staff on payroll">Staff profiles will appear here when available.</OperationsEmpty>
+          ) : (
+            <div className={cn(directory.heading, salaryGrid)}>
+              <span>Employee</span>
+              {['Base salary', 'Allowances', 'Deductions', 'Net salary', 'Actions'].map(label => (
+                <span key={label} className="text-right">{label}</span>
+              ))}
+            </div>
+          )}
+          {data.staff.map(employee => (
+            <div key={employee.id} className={cn(directory.row, salaryGrid, 'grid-cols-2 @min-[570px]:grid-cols-4')}>
+              <div className="col-span-full flex min-w-0 items-center gap-2.5 @min-[900px]:col-span-1">
+                <PersonAvatar name={employee.name} />
+                <div className="min-w-0">
+                  <h3 className="font-semibold wrap-anywhere text-slate-900">{employee.name}</h3>
+                  <p className="text-xs text-slate-500 capitalize">{employee.role.toLowerCase().replaceAll('_', ' ')}</p>
                 </div>
-                <div className="pt-4 border-t">
-                  <h4 className="mb-2 font-medium">Bank Integration</h4>
-                  <p className="text-sm text-muted-foreground mb-4">Connect your corporate bank account for automated payouts and compliance payments.</p>
-                  <div className="flex gap-2">
-                    <Button variant="outline" type="button">Connect Bank Account</Button>
-                  </div>
+              </div>
+              <SalaryValue label="Base salary" amount={employee.baseSalary} />
+              <SalaryValue label="Allowances" amount={employee.allowances} sign="+" />
+              <SalaryValue label="Deductions" amount={employee.deductions} sign="-" />
+              <SalaryValue label="Net salary" amount={employee.netSalary} net />
+              <Button type="button" variant="outline" aria-label={`Edit compensation for ${employee.name}`}
+                className={cn(directory.secondary, 'col-span-full h-8 justify-self-start px-2.5 text-xs text-[#1556ad] @min-[900px]:col-span-1 @min-[900px]:justify-self-end')}
+                onClick={() => { setSelectedStaff(employee); setIsStaffSheetOpen(true) }}>
+                <Pencil className="size-3.5" />Edit
+              </Button>
+            </div>
+          ))}
+        </TabsContent>
+
+        <TabsContent value="runs">
+          <RunList data={data} history />
+        </TabsContent>
+
+        <TabsContent value="taxes" className={operationsPanel}>
+          <PanelHeading title="Tax & statutory settings" icon={Settings} tone="violet" />
+          <form action={saveSettings}>
+            <div className="grid min-w-0 gap-4 px-4 py-5 @min-[540px]:grid-cols-2 @min-[660px]:px-5">
+              <div className={schoolForm.field}>
+                <Label htmlFor="pfPercentage" className={schoolForm.label}>PF deduction (%)</Label>
+                <Input id="pfPercentage" name="pfPercentage" type="number" step="0.01"
+                  className={schoolForm.control} defaultValue={data.settings?.pf_percentage || '12'} />
+              </div>
+              <PayrollSelect label="Professional tax setup" name="ptRule" value={data.settings?.pt_rule || 'state'} options={ruleOptions} />
+            </div>
+            <section className="mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 py-5 @min-[660px]:mx-5">
+              <div className="flex items-start gap-3">
+                <Landmark aria-hidden="true" className="size-8 shrink-0 rounded-lg bg-blue-50 p-2 text-[#1556ad]" />
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Bank integration</h3>
+                  <p className="mt-1 text-[13px] text-slate-500">Bank connection and automatic payouts are unavailable.</p>
                 </div>
-              </CardContent>
-              <CardFooter>
-                <Button type="submit" disabled={isPending}>Save Settings</Button>
-              </CardFooter>
-            </form>
-          </Card>
+              </div>
+              <Button variant="outline" type="button" aria-disabled="true" className={cn(directory.secondary, 'cursor-not-allowed opacity-60')}>Connect bank account</Button>
+            </section>
+            <div className="flex justify-end border-t border-slate-100 p-4 @min-[660px]:px-5">
+              <Button type="submit" disabled={isPending} className={directory.primary}>Save settings</Button>
+            </div>
+          </form>
         </TabsContent>
       </Tabs>
 
-      {/* Edit Staff Sheet */}
       <Sheet open={isStaffSheetOpen} onOpenChange={setIsStaffSheetOpen}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>Edit Compensation</SheetTitle>
-            <SheetDescription>Update salary components for {selectedStaff?.name}.</SheetDescription>
-          </SheetHeader>
+        <SchoolSheetContent title="Edit compensation" description={selectedStaff?.name ?? 'Staff salary details'}>
           {selectedStaff && (
-            <form action={(formData) => {
-              const baseSalary = Number(formData.get('baseSalary')) || 0
-              const allowances = Number(formData.get('allowances')) || 0
-              const deductions = Number(formData.get('deductions')) || 0
-              const bankAccount = String(formData.get('bankAccount') || '')
-              const taxRegime = String(formData.get('taxRegime') || 'new')
-              
-              startTransition(async () => {
-                try {
-                  await updateStaffCompensation(orgId, selectedStaff.id, { baseSalary, allowances, deductions, bankAccount, taxRegime })
-                  toast.success('Compensation updated successfully.')
-                  setIsStaffSheetOpen(false)
-                } catch (e: any) {
-                  toast.error(e.message)
-                }
-              })
-            }} className="space-y-6 mt-6">
-              <div className="space-y-2">
-                <Label>Base Salary (Monthly)</Label>
-                <Input defaultValue={selectedStaff.baseSalary} name="baseSalary" type="number" />
+            <form action={saveCompensation} className="flex min-h-0 flex-1 flex-col">
+              <div className={schoolForm.scrollBody}>
+                <SchoolFormSection title="Monthly salary" icon={Wallet} tone="blue">
+                  <div className={schoolForm.field}>
+                    <Label htmlFor="baseSalary" className={schoolForm.label}>Base salary (₹)</Label>
+                    <Input id="baseSalary" name="baseSalary" type="number" defaultValue={selectedStaff.baseSalary} className={schoolForm.control} />
+                  </div>
+                  <div className={schoolForm.grid}>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="allowances" className={schoolForm.label}>Allowances (₹)</Label>
+                      <Input id="allowances" name="allowances" type="number" defaultValue={selectedStaff.allowances} className={schoolForm.control} />
+                      <p className="text-xs text-slate-500">HRA, travel and other allowances</p>
+                    </div>
+                    <div className={schoolForm.field}>
+                      <Label htmlFor="deductions" className={schoolForm.label}>Deductions (₹)</Label>
+                      <Input id="deductions" name="deductions" type="number" defaultValue={selectedStaff.deductions} className={schoolForm.control} />
+                      <p className="text-xs text-slate-500">PF, TDS and other deductions</p>
+                    </div>
+                  </div>
+                </SchoolFormSection>
+                <SchoolFormSection title="Bank & tax details" icon={Landmark} tone="green">
+                  <div className={schoolForm.field}>
+                    <Label htmlFor="bankAccount" className={schoolForm.label}>Bank account number</Label>
+                    <Input id="bankAccount" name="bankAccount" type="text" defaultValue={selectedStaff.bankAccount} className={schoolForm.control} />
+                  </div>
+                  <PayrollSelect label="Tax regime" name="taxRegime" value={selectedStaff.taxRegime} options={taxRegimes} />
+                </SchoolFormSection>
               </div>
-              <div className="space-y-2">
-                <Label>Allowances (HRA, Travel, etc.)</Label>
-                <Input defaultValue={selectedStaff.allowances} name="allowances" type="number" />
-              </div>
-              <div className="space-y-2">
-                <Label>Deductions (PF, TDS, etc.)</Label>
-                <Input defaultValue={selectedStaff.deductions} name="deductions" type="number" />
-              </div>
-              <div className="space-y-2">
-                <Label>Bank Account Number</Label>
-                <Input defaultValue={selectedStaff.bankAccount} name="bankAccount" type="text" />
-              </div>
-              <div className="space-y-2">
-                <Label>Tax Regime</Label>
-                <Select defaultValue={selectedStaff.taxRegime} name="taxRegime">
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select regime" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="new">New Tax Regime</SelectItem>
-                    <SelectItem value="old">Old Tax Regime</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button className="w-full" type="submit" disabled={isPending}>
-                Save Changes
-              </Button>
+              <SchoolSheetFooter error={null}>
+                <SheetClose asChild><Button type="button" variant="outline" className={schoolForm.secondary}>Cancel</Button></SheetClose>
+                <Button type="submit" disabled={isPending} className={schoolForm.primary}>Save changes</Button>
+              </SchoolSheetFooter>
             </form>
           )}
-        </SheetContent>
+        </SchoolSheetContent>
       </Sheet>
+    </SchoolDashboardSurface>
+  )
+}
+
+function SalaryValue({ label, amount, sign = '', net }: {
+  label: string; amount: number; sign?: string; net?: boolean
+}) {
+  return (
+    <div className="min-w-0 wrap-anywhere tabular-nums @min-[900px]:text-right">
+      <span className="mb-1 block text-xs text-slate-500 @min-[900px]:hidden">{label}</span>
+      <span className={cn('font-medium', sign === '+' && 'text-emerald-700', sign === '-' && 'text-rose-700', net && 'font-semibold text-slate-950')}>
+        {sign}₹{amount.toLocaleString()}
+      </span>
     </div>
+  )
+}
+
+function PayrollSelect({ label, name, value, options }: {
+  label: string; name: string; value: string; options: readonly (readonly [string, string])[]
+}) {
+  return (
+    <div className={schoolForm.field}>
+      <Label htmlFor={name} className={schoolForm.label}>{label}</Label>
+      <Select defaultValue={value} name={name}>
+        <SelectTrigger id={name} className={schoolForm.control}><SelectValue placeholder="Select an option" /></SelectTrigger>
+        <SelectContent className={schoolForm.menu}>
+          {options.map(([id, text]) => <SelectItem key={id} value={id}>{text}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+function RunList({ data, history = false }: { data: Payroll; history?: boolean }) {
+  return (
+    <section className={operationsPanel}>
+      <PanelHeading title={history ? 'Payroll history' : 'Recent pay runs'} icon={History} tone="blue"
+        trailing={<span className={directory.tag}>{data.payRuns.length} {data.payRuns.length === 1 ? 'run' : 'runs'}</span>} />
+      {!data.payRuns.length && (
+        <OperationsEmpty icon={FileText} title="No pay runs yet">Your first payroll run will appear here with its date, status and total.</OperationsEmpty>
+      )}
+      {data.payRuns.map(run => (
+        <div key={run.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 last:border-0 hover:bg-blue-50/35 @min-[660px]:px-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <FileText aria-hidden="true" className="hidden size-9 shrink-0 rounded-lg bg-blue-50 p-2 text-[#1556ad] @min-[480px]:block" />
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold wrap-anywhere text-slate-900">{run.month}{history && ' payroll'}</h3>
+              <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                {history && 'Processed on '}<time dateTime={run.date}>{schoolDateLabel(run.date.slice(0, 10))}</time>
+                {history && ` · ${data.staff.length} ${data.staff.length === 1 ? 'employee' : 'employees'}`}
+              </p>
+            </div>
+          </div>
+          <div className={cn('ml-auto flex justify-end @min-[440px]:flex-row @min-[440px]:items-center @min-[440px]:gap-3 @min-[660px]:gap-6',
+            history ? 'basis-full items-center gap-3 @min-[440px]:basis-auto' : 'flex-col-reverse items-end gap-1')}>
+            <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+              run.status === 'Paid' ? 'bg-emerald-50 text-emerald-800' : run.status === 'Failed' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800')}>
+              <span className="size-1.5 rounded-full bg-current" />{run.status}
+            </span>
+            <span className="min-w-20 text-right text-sm font-semibold text-slate-950 tabular-nums">₹{run.totalAmount.toLocaleString()}</span>
+            {history && (
+              <Button variant="outline" type="button" size="icon" aria-disabled="true" title="Report downloads are unavailable"
+                aria-label={`Download reports for ${run.month} (unavailable)`}
+                className={cn(directory.secondary, 'size-8 cursor-not-allowed p-0 opacity-60')}>
+                <Download className="size-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+    </section>
   )
 }

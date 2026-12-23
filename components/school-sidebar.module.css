@@ -26,8 +26,8 @@
   flex-direction: column;
   overflow: hidden;
   padding-inline: var(--gutter);
-  border-right: 1px solid #e2e9f3;
-  background: white;
+  border-right: 1px solid var(--nav-border, #e2e9f3);
+  background: var(--nav-surface, white);
 }
 
 .brand {
@@ -57,7 +57,7 @@
 }
 
 .portal {
-  color: #144d95;
+  color: var(--nav-brand, #144d95);
   font-weight: 700;
   letter-spacing: 0.16em;
 }
@@ -100,20 +100,20 @@
   display: flex;
   align-items: center;
   padding-inline: 10px;
-  color: #697b93;
+  color: var(--nav-muted, #697b93);
 }
 
 .divider::after {
   content: '';
   height: 1px;
   flex: 1;
-  background: #e6ecf3;
+  background: var(--nav-border, #e6ecf3);
 }
 
 .heading {
   position: absolute;
   padding-right: 10px;
-  background: white;
+  background: var(--nav-surface, white);
 }
 
 .heading, .label, .portal {

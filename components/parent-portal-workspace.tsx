@@ -69,8 +69,15 @@ export function ParentPortalWorkspace({
           <div className="flex flex-wrap gap-2"><span className="badge badge-outline">{homeworks.length} homework {homeworks.length === 1 ? 'item' : 'items'}</span>{homeworks.some((item: any) => item.due_date && new Date(`${item.due_date}T23:59:59`) >= new Date()) && <span className="badge badge-warning">Due soon</span>}</div>
         </section>
 
-        <div role="tablist" aria-label="Family portal sections" className="tabs tabs-boxed w-full gap-1 bg-base-200/70 p-1 sm:w-fit">
-          {tabs.map(({ id, label, count, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`tab h-10 gap-2 px-3 ${tab === id ? 'tab-active bg-base-100 shadow-sm' : ''}`}><Icon className="h-4 w-4" /><span>{label}</span><span className="badge badge-sm border-0 bg-base-300/70">{count}</span></button>)}
+        <div role="tablist" aria-label="Family portal sections" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 sm:flex sm:w-fit">
+          {tabs.map(({ id, label, count, icon: Icon }) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+              className="flex min-h-10 cursor-pointer flex-wrap items-center justify-center gap-1 rounded-lg px-1 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 focus-visible:outline-blue-500 aria-selected:bg-white aria-selected:text-[#1556ad] aria-selected:shadow-sm sm:gap-2 sm:px-3 sm:text-sm">
+              <Icon aria-hidden="true" className="hidden size-4 sm:block" />
+              <span>{label}</span>
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs tabular-nums">{count}</span>
+            </button>
+          ))}
         </div>
 
         {tab === 'homework' && <section className="card card-border bg-base-100 shadow-sm">

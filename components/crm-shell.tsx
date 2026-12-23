@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight, BarChart3, Bell, CalendarCheck, Contact,
@@ -179,7 +180,7 @@ export function CrmShell({
   const isOverview = pathname === base
 
   return (
-    <div className="crm-shell drawer lg:drawer-open min-h-screen bg-[#FAFAFA] text-[#171717]" data-theme="light">
+    <div className="crm-shell drawer lg:drawer-open min-h-screen bg-[#FAFAFA] text-[#171717]">
       <input id={drawerId} type="checkbox" className="drawer-toggle" />
       <div className="drawer-content flex min-h-screen min-w-0 flex-col">
         <header className="sticky top-0 z-30 border-b border-[#EAEAEA] bg-white/95 backdrop-blur">
@@ -204,6 +205,7 @@ export function CrmShell({
               {navigatingTo && <span role="status" aria-live="polite" className="badge badge-ghost gap-2 text-xs font-medium text-[#737373]"><span className="loading loading-spinner loading-xs" />Opening {navigatingTo}…</span>}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+              <ThemeToggle />
               <Link href={`${base}/activities`} className="btn btn-ghost btn-square relative" aria-label="View activities and reminders">
                 <Bell className="h-[18px] w-[18px]" />
                 {activityCount > 0 && <span className="badge badge-error badge-xs absolute right-1 top-1" />}

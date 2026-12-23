@@ -1,249 +1,199 @@
 'use client'
 
-import { useState, useTransition, useEffect, useRef } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
+import { useEffect, useRef, useState } from 'react'
+import { AlertCircle, ArrowLeft, ChevronRight, Loader2, MessageSquare, Send, Users } from 'lucide-react'
 import { toast } from 'sonner'
-import { MessageSquare, Send, Search, User, UserCircle } from 'lucide-react'
 import { getStudentMessages, sendMessage } from '@/app/dashboard/[orgId]/communication/actions'
+import { SchoolDashboardSurface } from '@/components/school-dashboard-surface'
+import { DirectorySearch, PersonAvatar } from '@/components/school-directory'
+import { schoolForm } from '@/components/school-form'
+import { OperationsEmpty, OperationsHeader, operationsPanel } from '@/components/school-operations'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
-export function CommunicationWorkspace({ orgId, students, parents, teachers, currentUserId }: any) {
-  const [pending, startTransition] = useTransition()
-  const [sending, setSending] = useState(false)
-  
+type Relation = { name: string } | { name: string }[] | null
+type Student = {
+  id: string; student_name: string; admission_number: string | null
+  school_classes: Relation; school_sections: Relation
+}
+type ParentLink = { student_id: string; parent_id: string; school_parents: Relation }
+type Message = { id: string; sender_role: string; body: string; created_at: string }
+type Props = {
+  orgId: string
+  students: Student[]
+  parents: ParentLink[]
+  teachers: { id: string; user_id: string | null }[]
+  currentUserId: string
+}
+
+function relationName(relation: Relation) {
+  return Array.isArray(relation) ? relation[0]?.name : relation?.name
+}
+
+export function CommunicationWorkspace({ orgId, students, parents, teachers, currentUserId }: Props) {
   const [search, setSearch] = useState('')
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null)
-  
-  const [messages, setMessages] = useState<any[]>([])
-  const [messageBody, setMessageBody] = useState('')
-  
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const lastSelection = useRef<HTMLButtonElement | null>(null)
+  const term = search.toLowerCase()
+  const filteredStudents = students.filter(s =>
+    s.student_name.toLowerCase().includes(term) || (s.admission_number || '').toLowerCase().includes(term))
+  const student = students.find(s => s.id === selectedStudentId)
+  const studentParents = parents.filter(p => p.student_id === selectedStudentId)
+  const teacherId = teachers.find(t => t.user_id === currentUserId)?.id ?? null
 
-  const filteredStudents = students.filter((s: any) => 
-    s.student_name.toLowerCase().includes(search.toLowerCase()) || 
-    (s.admission_number || '').toLowerCase().includes(search.toLowerCase())
+  return (
+    <SchoolDashboardSurface compact franchise>
+      <OperationsHeader title="Communication">Messages with parents and guardians</OperationsHeader>
+      <div className={cn(operationsPanel, 'grid h-[max(24rem,calc(100dvh-14rem))] grid-rows-[minmax(0,1fr)] @min-[750px]:grid-cols-[minmax(17rem,29%)_1fr]')}>
+        <section aria-label="Students" className={cn('min-h-0 min-w-0 flex-col border-slate-200 @min-[750px]:flex @min-[750px]:border-r', student ? 'hidden' : 'flex')}>
+          <div className="space-y-3 border-b border-slate-100 p-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Users aria-hidden="true" className="size-4 text-[#1556ad]" />
+              Students
+              <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-xs font-medium text-[#1556ad] tabular-nums">{filteredStudents.length}</span>
+            </h2>
+            <DirectorySearch label="Search by student name or admission number" placeholder="Search students or IDs" value={search} onChange={setSearch} />
+          </div>
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2">
+            {!filteredStudents.length && <p className="px-3 py-8 text-center text-[13px] text-slate-500">No students found.</p>}
+            {filteredStudents.map(item => {
+              const active = item.id === selectedStudentId
+              const details = [relationName(item.school_classes), relationName(item.school_sections)].filter(Boolean).join(' ')
+              return (
+                <button key={item.id} type="button" aria-pressed={active}
+                  onClick={event => { lastSelection.current = event.currentTarget; setSelectedStudentId(item.id) }}
+                  className={cn('flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-3 text-left outline-offset-[-2px] transition-colors focus-visible:outline-blue-500',
+                    active ? 'border-blue-100 bg-blue-50' : 'border-transparent hover:bg-slate-50')}>
+                  <PersonAvatar name={item.student_name} />
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block truncate text-[13px] font-semibold', active ? 'text-[#1556ad]' : 'text-slate-900')}>{item.student_name}</span>
+                    <span className="mt-0.5 block truncate text-xs text-slate-500 tabular-nums">{[details, item.admission_number].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className={cn('size-4 shrink-0', active ? 'text-[#1556ad]' : 'text-slate-400')} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+        {student ? (
+          <Conversation key={student.id} orgId={orgId} student={student} parents={studentParents} teacherId={teacherId}
+            body={drafts[student.id] ?? ''} setBody={body => setDrafts(prev => ({ ...prev, [student.id]: body }))}
+            onBack={() => { setSelectedStudentId(null); requestAnimationFrame(() => lastSelection.current?.focus()) }} />
+        ) : (
+          <div className="hidden bg-slate-50/50 @min-[750px]:flex">
+            <OperationsEmpty icon={MessageSquare} title="Select a conversation">
+              Choose a student to read messages or contact a linked parent.
+            </OperationsEmpty>
+          </div>
+        )}
+      </div>
+    </SchoolDashboardSurface>
   )
+}
 
-  const selectedStudent = students.find((s: any) => s.id === selectedStudentId)
-  const studentParents = parents.filter((p: any) => p.student_id === selectedStudentId)
+function Conversation({ orgId, student, parents, teacherId, body, setBody, onBack }: {
+  orgId: string; student: Student; parents: ParentLink[]; teacherId: string | null; onBack: () => void
+  body: string; setBody: (value: string) => void
+}) {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [sending, setSending] = useState(false)
+  const history = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  // The existing send action addresses the first linked parent.
+  const recipient = parents[0]
+  const names = parents.map(p => relationName(p.school_parents) || 'Parent')
 
-  // Fetch messages when student is selected
   useEffect(() => {
-    if (!selectedStudentId) {
-      setMessages([])
-      return
-    }
-    startTransition(async () => {
-      try {
-        const msgs = await getStudentMessages(orgId, selectedStudentId)
-        setMessages(msgs)
-      } catch (error: any) {
-        toast.error('Failed to load messages')
-      }
-    })
-  }, [selectedStudentId, orgId])
+    back.current?.focus({ preventScroll: true })
+    let active = true
+    getStudentMessages(orgId, student.id)
+      .then(rows => { if (active) setMessages(rows) })
+      .catch(() => {
+        if (active) {
+          setFailed(true)
+          toast.error('Failed to load messages')
+        }
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [orgId, student.id])
 
-  // Scroll to bottom on new message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+    if (history.current) history.current.scrollTop = history.current.scrollHeight
+  }, [messages, loading])
 
   async function handleSend() {
-    if (!messageBody.trim() || !selectedStudentId) return
-    if (studentParents.length === 0) {
-      toast.error('This student has no parents attached.')
-      return
-    }
-
-    // Default to first parent for simplicity if multiple exist
-    const parentId = studentParents[0].parent_id
-    
+    if (!body.trim() || !recipient || sending) return
     setSending(true)
     try {
-      // Find if current user is a teacher
-      const isTeacher = teachers.find((t: any) => t.user_id === currentUserId)
-      const teacherId = isTeacher ? isTeacher.id : null
-
-      await sendMessage(orgId, selectedStudentId, parentId, teacherId, messageBody)
-      setMessageBody('')
-      
-      // Reload messages
-      const msgs = await getStudentMessages(orgId, selectedStudentId)
-      setMessages(msgs)
-      
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to send message')
+      await sendMessage(orgId, student.id, recipient.parent_id, teacherId, body)
+      setBody('')
+      setMessages(await getStudentMessages(orgId, student.id))
+      setFailed(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to send message')
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <div className="space-y-6 h-full flex flex-col">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between shrink-0">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">Communication</h1>
-          <p className="mt-1 text-[14px] font-medium text-zinc-500">Chat with parents and guardians.</p>
+    <section aria-label={`Messages for ${student.student_name}`} className="flex min-h-0 min-w-0 flex-col">
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-slate-100 px-3 py-3.5 @min-[750px]:px-5">
+        <Button ref={back} type="button" aria-label="Back to students" variant="ghost" size="icon" onClick={onBack}
+          className="size-8 shrink-0 cursor-pointer rounded-lg text-slate-600 hover:bg-slate-100 @min-[750px]:hidden">
+          <ArrowLeft className="size-4" />
+        </Button>
+        <PersonAvatar name={student.student_name} />
+        <div className="min-w-0">
+          <h2 className="truncate text-[15px] font-semibold tracking-tight text-slate-900">{student.student_name}</h2>
+          {recipient ? (
+            <p className="text-xs leading-5 wrap-anywhere text-slate-500">
+              Sending to <span className="font-medium text-[#1556ad]">{names[0]}</span>
+              {names.length > 1 && <span> · Also linked to {names.slice(1).join(', ')}</span>}
+            </p>
+          ) : <p className="mt-0.5 flex items-center gap-1 text-xs text-amber-800"><AlertCircle className="size-3.5" />No parent linked</p>}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 flex-1 min-h-[600px]">
-        {/* Left Sidebar: Student List */}
-        <Card className="rounded-2xl border-zinc-200 shadow-sm overflow-hidden flex flex-col bg-white h-[600px]">
-          <div className="p-4 border-b border-zinc-100 bg-zinc-50/50">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-              <Input 
-                placeholder="Search students..." 
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="pl-9 h-10 text-[13px] border-zinc-200 shadow-sm bg-white"
-              />
+      </header>
+      <div role="log" aria-label="Message history" aria-busy={loading} ref={history}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain bg-slate-50/70 p-3 @min-[750px]:p-5">
+        {loading ? <div role="status" className="m-auto flex items-center gap-2 text-[13px] text-slate-500">
+          <Loader2 className="size-4 motion-safe:animate-spin" />Loading messages…
+        </div> : !messages.length ? (
+          <OperationsEmpty icon={MessageSquare} title={failed ? 'Could not load messages' : 'No messages yet'}>
+            {failed ? 'Reopen the conversation to try again.' : recipient ? 'Send a message below to start the conversation.' : 'A parent must be linked to this student before you can send messages.'}
+          </OperationsEmpty>
+        ) : messages.map(msg => {
+          const staff = msg.sender_role === 'TEACHER'
+          const created = new Date(msg.created_at)
+          return (
+            <div key={msg.id} className={cn('max-w-[88%] @min-[750px]:max-w-[75%]', staff ? 'self-end' : 'self-start')}>
+              <div className={cn('rounded-2xl px-3.5 py-2.5 text-[13px] leading-5 whitespace-pre-wrap wrap-anywhere shadow-xs',
+                staff ? 'rounded-br-md bg-[#1556ad] text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-900')}>
+                {msg.body}
+              </div>
+              <p className={cn('mt-1 px-1 text-[11px] font-medium text-slate-500 tabular-nums', staff && 'text-right')}>
+                {staff ? 'School' : 'Parent'} · <time dateTime={msg.created_at}>
+                  {created.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} · {created.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </time>
+              </p>
             </div>
-          </div>
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
-            {filteredStudents.length === 0 ? (
-              <div className="p-6 text-center text-[13px] font-medium text-zinc-500">No students found.</div>
-            ) : (
-              filteredStudents.map((student: any) => {
-                const isSelected = selectedStudentId === student.id
-                return (
-                  <button
-                    key={student.id}
-                    onClick={() => setSelectedStudentId(student.id)}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl text-left transition-colors ${
-                      isSelected ? 'bg-blue-50 border border-blue-100 ring-1 ring-blue-200' : 'hover:bg-zinc-50 border border-transparent'
-                    }`}
-                  >
-                    <div className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center font-bold text-[14px] ${
-                      isSelected ? 'bg-blue-100 text-blue-700' : 'bg-zinc-100 text-zinc-600'
-                    }`}>
-                      {student.student_name.charAt(0)}
-                    </div>
-                    <div className="overflow-hidden">
-                      <div className={`font-bold truncate text-[13px] ${isSelected ? 'text-blue-900' : 'text-zinc-900'}`}>
-                        {student.student_name}
-                      </div>
-                      <div className="text-[11px] font-medium text-zinc-500 truncate mt-0.5">
-                        {student.school_classes?.name} {student.school_sections?.name ? `(${student.school_sections.name})` : ''}
-                      </div>
-                    </div>
-                  </button>
-                )
-              })
-            )}
-          </div>
-        </Card>
-
-        {/* Right Area: Chat Window */}
-        <Card className="rounded-2xl border-zinc-200 shadow-sm overflow-hidden flex flex-col bg-white h-[600px]">
-          {selectedStudentId ? (
-            <>
-              <div className="p-4 border-b border-zinc-100 bg-blue-50/50 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 shrink-0 rounded-full bg-blue-100 flex items-center justify-center ring-1 ring-blue-200 text-blue-700 font-bold">
-                    {selectedStudent?.student_name.charAt(0)}
-                  </div>
-                  <div>
-                    <h2 className="font-bold text-zinc-900 text-[14px]">{selectedStudent?.student_name}</h2>
-                    <p className="text-[12px] font-medium text-zinc-500 mt-0.5">
-                      {studentParents.length > 0 
-                        ? `Parent: ${studentParents.map((p:any) => p.school_parents.name).join(', ')}` 
-                        : <span className="text-rose-500 flex items-center gap-1"><AlertCircle className="h-3 w-3" /> No parent linked</span>}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-zinc-50/30">
-                {pending ? (
-                  <div className="flex justify-center py-8"><div className="h-6 w-6 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" /></div>
-                ) : messages.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-center opacity-50">
-                    <MessageSquare className="h-12 w-12 text-zinc-400 mb-4" />
-                    <p className="text-[14px] font-bold text-zinc-900">No messages yet</p>
-                    <p className="text-[13px] text-zinc-500 max-w-xs mt-1">Start the conversation by sending a message below.</p>
-                  </div>
-                ) : (
-                  messages.map((msg: any) => {
-                    const isStaff = msg.sender_role === 'TEACHER'
-                    return (
-                      <div key={msg.id} className={`flex ${isStaff ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[75%] rounded-2xl px-4 py-3 shadow-sm ${
-                          isStaff 
-                            ? 'bg-blue-600 text-white rounded-tr-none' 
-                            : 'bg-white border border-zinc-200 text-zinc-900 rounded-tl-none'
-                        }`}>
-                          <p className="text-[13px] whitespace-pre-wrap">{msg.body}</p>
-                          <div className={`text-[10px] mt-2 font-medium ${isStaff ? 'text-blue-100 text-right' : 'text-zinc-400'}`}>
-                            {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              <div className="p-4 border-t border-zinc-100 bg-white shrink-0">
-                <form 
-                  onSubmit={(e) => { e.preventDefault(); handleSend(); }}
-                  className="flex items-end gap-3"
-                >
-                  <div className="flex-1">
-                    <Input
-                      disabled={sending || studentParents.length === 0}
-                      placeholder={studentParents.length === 0 ? "Cannot send message (no parent linked)" : "Type a message..."}
-                      value={messageBody}
-                      onChange={e => setMessageBody(e.target.value)}
-                      className="min-h-[44px] text-[13px] rounded-xl border-zinc-200 shadow-sm"
-                    />
-                  </div>
-                  <Button 
-                    type="submit"
-                    disabled={!messageBody.trim() || sending || studentParents.length === 0} 
-                    className="h-[44px] w-[44px] rounded-xl bg-blue-600 hover:bg-blue-700 text-white shrink-0 p-0 flex items-center justify-center"
-                  >
-                    <Send className="h-4 w-4" />
-                  </Button>
-                </form>
-              </div>
-            </>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center opacity-50 p-6">
-              <div className="h-16 w-16 rounded-full bg-zinc-100 flex items-center justify-center mb-4">
-                <MessageSquare className="h-8 w-8 text-zinc-400" />
-              </div>
-              <h3 className="text-[15px] font-bold text-zinc-900">Select a conversation</h3>
-              <p className="text-[13px] text-zinc-500 max-w-sm mt-1">Choose a student from the sidebar to view or send messages to their parents.</p>
-            </div>
-          )}
-        </Card>
+          )
+        })}
       </div>
-    </div>
-  )
-}
-
-function AlertCircle(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="12" x2="12" y1="8" y2="12" />
-      <line x1="12" x2="12.01" y1="16" y2="16" />
-    </svg>
+      <form onSubmit={e => { e.preventDefault(); handleSend() }} className="flex shrink-0 items-center gap-2 border-t border-slate-100 p-3 @min-[750px]:p-4">
+        <Input aria-label="Message" disabled={sending || !recipient} placeholder={recipient ? 'Type a message…' : 'No parent linked'}
+          value={body} onChange={e => setBody(e.target.value)} className={cn(schoolForm.control, 'flex-1')} />
+        <Button type="submit" aria-label="Send message" disabled={!body.trim() || sending || !recipient}
+          className={cn(schoolForm.primary, 'shrink-0 px-3')}>
+          {sending ? <Loader2 className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
+          <span className="hidden @min-[750px]:inline">Send</span>
+        </Button>
+      </form>
+    </section>
   )
 }

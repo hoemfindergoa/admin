@@ -38,11 +38,16 @@ export function SchoolDirectory({ title, summary, actions, children, filters }: 
   )
 }
 
-export function DirectorySearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+export function DirectorySearch({ label, placeholder, value, onChange }: {
+  label: string
+  placeholder: string
+  value: string
+  onChange: (value: string) => void
+}) {
   return (
     <div className="relative min-w-0 basis-full @min-[680px]:min-w-48 @min-[680px]:flex-1">
       <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400" />
-      <Input type="search" aria-label={label} placeholder={label} value={value} onChange={e => onChange(e.target.value)} className={cn(schoolForm.control, 'pl-9')} />
+      <Input type="search" aria-label={label} title={label} placeholder={placeholder} value={value} onChange={e => onChange(e.target.value)} className={cn(schoolForm.control, 'pl-9')} />
     </div>
   )
 }

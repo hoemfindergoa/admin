@@ -1,3 +1,4 @@
+import { ThemeToggle } from '@/components/theme-toggle'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
 import { ParentPortalWorkspace } from '@/components/parent-portal-workspace'
@@ -31,5 +32,15 @@ export default async function ParentSchoolPortal({ params }: { params: Promise<{
   ])
   if (classesError || sectionsError || updatesError || messagesError) throw new Error(classesError?.message ?? sectionsError?.message ?? updatesError?.message ?? messagesError?.message)
 
-  return <div><header className="flex h-14 items-center justify-between border-b px-4 sm:px-6"><Link href="/parent" className="text-sm font-semibold text-base-content/70 hover:text-base-content">Family portal</Link><AuthButton /></header><ParentPortalWorkspace orgId={orgId} orgName={org?.name ?? 'School'} logoUrl={org?.logo_url} parentName={parents[0]?.name ?? ''} students={students ?? []} classes={classes ?? []} sections={sections ?? []} updates={updates ?? []} messages={messages ?? []} /></div>
+  return (
+    <div>
+      <header className="flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <Link href="/parent" className="text-sm font-semibold text-base-content/70 hover:text-base-content">Family portal</Link>
+        <div className="flex items-center gap-2"><ThemeToggle /><AuthButton /></div>
+      </header>
+      <ParentPortalWorkspace orgId={orgId} orgName={org?.name ?? 'School'} logoUrl={org?.logo_url}
+        parentName={parents[0]?.name ?? ''} students={students ?? []} classes={classes ?? []}
+        sections={sections ?? []} updates={updates ?? []} messages={messages ?? []} />
+    </div>
+  )
 }

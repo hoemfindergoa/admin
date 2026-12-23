@@ -65,9 +65,7 @@ export function feeAmount(value: FormDataEntryValue | null) {
   return paise(Number(raw))
 }
 
-export function schoolToday() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date())
-}
+export { schoolToday } from './school-date'
 
 export function monthLabel(month?: string | null) {
   if (month === 'arrears') return 'Earlier dues'

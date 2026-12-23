@@ -1,9 +1,10 @@
 import './globals.css'
+import './theme.css'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Analytics } from "@vercel/analytics/react"
 import Footer from '@/components/Footer';
 import { Toaster } from "@/components/ui/sonner"
-import Navbar from './navbar/navbar';
+import { ThemeToggle } from '@/components/theme-toggle'
 import { SpeedInsights } from "@vercel/speed-insights/next"
 const defaultUrl = process.env.VERCEL_URL
   ? `https://${process.env.VERCEL_URL}`
@@ -67,9 +68,10 @@ export default function RootLayout({
             <SpeedInsights />
             {children}
           </main>
+          <ThemeToggle floating />
+          <Toaster />
+          <Footer />
         </ThemeProvider>
-        <Toaster />
-        <Footer />
       </body>
     </html>
   )

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation"; 
 import Image from "next/image";
 import logo from "../../public/logonew.png";
+import { ThemeToggle } from '@/components/theme-toggle'
 
 const Navbar = () => {
   const pathname = usePathname();
@@ -47,7 +48,7 @@ const Navbar = () => {
           </Link>
 
           {/* --- DESKTOP MENU --- */}
-          <div className="hidden lg:flex items-center gap-2">
+          <div className="hidden xl:flex items-center gap-2">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
 
@@ -67,7 +68,8 @@ const Navbar = () => {
           </div>
 
           {/* --- RIGHT ACTIONS --- */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
             
             {/* ADMIN LOGIN BUTTON */}
             <Link href="/login" className="hidden sm:block">
@@ -90,7 +92,7 @@ const Navbar = () => {
 
             {/* Mobile Toggle */}
             <button
-              className="lg:hidden p-2 text-gray-600 hover:text-indigo-600"
+              className="xl:hidden p-2 text-gray-600 hover:text-indigo-600"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -106,7 +108,7 @@ const Navbar = () => {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden fixed top-full left-0 right-0 bg-white border-b border-gray-200 shadow-xl overflow-hidden"
+            className="xl:hidden fixed top-full left-0 right-0 bg-white border-b border-gray-200 shadow-xl overflow-hidden"
           >
             <div className="px-4 py-4 space-y-1">
               {navLinks.map((link) => (

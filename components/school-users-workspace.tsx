@@ -56,7 +56,7 @@ export function SchoolUsersWorkspace({ orgId, members, canManage }: { orgId: str
       summary={`${active} active · ${members.length - active} pending · ${results.length} shown`}
       actions={canManage && <InviteUserSheet orgId={orgId} />}
       filters={<>
-        <DirectorySearch label="Search by name, email or role" value={query} onChange={setQuery} />
+        <DirectorySearch label="Search by name, email or role" placeholder="Search users" value={query} onChange={setQuery} />
         <select aria-label="Access status" className={directory.filter} value={status} onChange={e => setStatus(e.target.value)}>
           <option value="">All statuses</option>
           <option value="ACTIVE">Active</option>

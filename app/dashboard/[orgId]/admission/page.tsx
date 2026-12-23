@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { AdmissionWorkspace } from '@/components/admission-workspace'
+import { schoolToday } from '@/lib/school-date'
 
 export default async function AdmissionPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params
@@ -17,8 +18,8 @@ export default async function AdmissionPage({ params }: { params: Promise<{ orgI
   ])
 
   const isOwner = org?.owner_id === user.id
-  const isAdmin = isOwner || member?.role === 'FRANCHISE_ADMIN'
-  const hasAccess = isAdmin || (Array.isArray(member?.permissions) && member?.permissions.includes('students'))
+  const hasAccess = isOwner || (member?.status === 'ACTIVE' && (member.role === 'FRANCHISE_ADMIN'
+    || (Array.isArray(member.permissions) && member.permissions.includes('students'))))
 
   if (!hasAccess) {
     return <div className="p-8"><p className="text-muted-foreground text-sm">You do not have permission to view this page.</p></div>
@@ -43,8 +44,6 @@ export default async function AdmissionPage({ params }: { params: Promise<{ orgI
     ]
   }
 
-  // Try to fetch existing admission forms. 
-  // If the table doesn't exist yet, this will fail gracefully and return an empty array.
   const admin = createAdminClient()
   const { data: formsData, error } = await admin
     .from('school_admission_forms')
@@ -56,11 +55,5 @@ export default async function AdmissionPage({ params }: { params: Promise<{ orgI
     console.error("Error fetching forms:", error)
   }
 
-  const forms = formsData || []
-
-  return (
-    <div className="w-full max-w-[1800px] mx-auto py-8">
-      <AdmissionWorkspace orgId={orgId} classes={classes || []} forms={forms} />
-    </div>
-  )
+  return <AdmissionWorkspace orgId={orgId} classes={classes} forms={formsData ?? []} today={schoolToday()} loadFailed={!!error} />
 }

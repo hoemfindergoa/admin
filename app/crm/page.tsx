@@ -1,3 +1,4 @@
+import { ThemeToggle } from '@/components/theme-toggle'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
@@ -38,7 +39,8 @@ export default async function CrmIndexPage() {
           </div>
           <span className="text-[13px] font-semibold text-zinc-900">Sales CRM</span>
         </div>
-        <Link href="/dashboard" className="ml-auto text-[13px] text-zinc-500 hover:text-zinc-900 transition-colors">
+        <div className="ml-auto mr-3"><ThemeToggle /></div>
+        <Link href="/dashboard" className="text-[13px] text-zinc-500 hover:text-zinc-900 transition-colors">
           School Dashboard →
         </Link>
       </header>
