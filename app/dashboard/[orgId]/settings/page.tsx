@@ -89,10 +89,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ orgId
           <dl className="divide-y divide-slate-100 px-4 @min-[660px]:px-5">
             <Detail icon={School} label="Affiliation / board" value={org.affiliation} />
             <Detail icon={BookOpen} label="Course type" value={org.course_type} />
-            <div className="grid grid-cols-2 gap-3">
-              <Detail icon={CalendarDays} label="Session start" value={org.session_start_date && schoolDateLabel(org.session_start_date)} />
-              <Detail icon={CalendarDays} label="Session end" value={org.session_end_date && schoolDateLabel(org.session_end_date)} />
-            </div>
+          </dl>
+          <dl className="mx-4 grid grid-cols-2 gap-3 border-t border-slate-100 @min-[660px]:mx-5">
+            <Detail icon={CalendarDays} label="Session start" value={org.session_start_date && schoolDateLabel(org.session_start_date)} />
+            <Detail icon={CalendarDays} label="Session end" value={org.session_end_date && schoolDateLabel(org.session_end_date)} />
           </dl>
         </section>
       </div>

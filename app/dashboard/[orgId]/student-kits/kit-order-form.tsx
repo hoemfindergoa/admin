@@ -74,8 +74,8 @@ export function KitOrderForm({ orgId, classes }: KitOrderFormProps) {
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetTrigger asChild>
-        <Button className={directory.primary}>
-          <PackagePlus aria-hidden="true" className="size-4" />
+        <Button className={cn(directory.primary, 'px-2 text-xs @min-[340px]:px-3 @min-[340px]:text-[13px]')}>
+          <PackagePlus aria-hidden="true" className="hidden size-4 @min-[340px]:block" />
           Create order
         </Button>
       </SheetTrigger>
@@ -149,7 +149,7 @@ export function KitOrderForm({ orgId, classes }: KitOrderFormProps) {
                 <Plus aria-hidden="true" className="size-4" /> Add another class
               </Button>
             </SchoolFormSection>
-            <p className="pb-4 text-[13px] leading-5 text-slate-500">The admin sets kit prices when reviewing your order.</p>
+            <p className="py-4 text-[13px] leading-5 text-slate-500">The admin sets kit prices when reviewing your order.</p>
           </div>
           <SchoolSheetFooter error={null}>
             <SheetClose asChild>

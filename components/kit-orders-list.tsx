@@ -60,10 +60,10 @@ export function KitOrdersList({ orders, isAdmin = true }: KitOrdersListProps) {
                 <TabsTrigger
                   key={status}
                   value={status}
-                  className="group h-8 min-w-0 cursor-pointer gap-1 rounded-[8px] px-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 focus-visible:ring-blue-600 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-800 data-[state=active]:shadow-none @min-[370px]:gap-1.5 @min-[370px]:px-2 @min-[370px]:text-xs @min-[680px]:flex-1"
+                  className="group h-8 min-w-0 cursor-pointer gap-1 rounded-[8px] px-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 focus-visible:ring-blue-600 data-[state=active]:bg-blue-50 aria-selected:text-[#1556ad] data-[state=active]:shadow-none @min-[370px]:gap-1.5 @min-[370px]:px-2 @min-[370px]:text-xs @min-[680px]:flex-1"
                 >
                   {status[0]}{status.slice(1).toLowerCase()}
-                  <span className="truncate text-[11px] text-slate-500 tabular-nums group-data-[state=active]:text-blue-700" title={String(count)}>{count}</span>
+                  <span className="truncate text-[11px] text-slate-500 tabular-nums group-data-[state=active]:text-inherit" title={String(count)}>{count}</span>
                 </TabsTrigger>
               )
             })}

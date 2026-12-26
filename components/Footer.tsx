@@ -12,9 +12,11 @@ import supabase from "@/utils/supabase/supabase";
 
 export default function Footer() {
   const pathname = usePathname()
+  const isHome = pathname === '/'
   const [isHealthy, setIsHealthy] = useState(false);
 
   useEffect(() => {
+    if (isHome) return
     const checkSupabaseHealth = async () => {
       try {
         const { data, error } = await supabase
@@ -32,9 +34,9 @@ export default function Footer() {
       }
     };
     checkSupabaseHealth();
-  }, []);
+  }, [isHome]);
 
-  if (pathname.startsWith('/teacher/') || pathname.startsWith('/parent/')) return null
+  if (isHome || pathname.startsWith('/teacher/') || pathname.startsWith('/parent/')) return null
 
   return (
     <footer className="bg-white border-t border-gray-200 font-sans">
