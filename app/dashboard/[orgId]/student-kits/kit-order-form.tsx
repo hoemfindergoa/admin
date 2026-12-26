@@ -5,10 +5,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Trash2, Plus, Loader2, PackagePlus } from "lucide-react"
+import { Trash2, Plus, Loader2, PackagePlus, Package } from "lucide-react"
 import { toast } from "sonner"
 import { placeStudentKitOrder } from "./actions"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, SheetFooter } from "@/components/ui/sheet"
+import { Sheet, SheetClose, SheetTrigger } from "@/components/ui/sheet"
+import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from "@/components/school-form"
+import { directory } from "@/components/school-directory"
+import { cn } from "@/lib/utils"
 
 interface KitOrderFormProps {
   orgId: string
@@ -66,119 +69,99 @@ export function KitOrderForm({ orgId, classes }: KitOrderFormProps) {
     }
   }
 
+  const total = items.reduce((sum, item) => sum + item.quantity, 0)
+
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetTrigger asChild>
-        <Button className="bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm gap-2">
-          <PackagePlus className="h-4 w-4" />
-          Create Order
+        <Button className={directory.primary}>
+          <PackagePlus aria-hidden="true" className="size-4" />
+          Create order
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full sm:max-w-md md:max-w-lg overflow-y-auto bg-zinc-50 p-0 flex flex-col">
-        <form onSubmit={handleSubmit} className="flex flex-col h-full">
-          <SheetHeader className="p-6 bg-white border-b border-zinc-100">
-            <SheetTitle className="text-xl">Place New Order</SheetTitle>
-            <SheetDescription>
-              Select classes and quantity for student kits.
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
-            {items.map((item, index) => (
-              <div key={item.id} className="flex flex-col sm:flex-row gap-4 sm:items-end p-4 rounded-xl border border-zinc-200/60 bg-white shadow-sm hover:border-indigo-100 transition-colors">
-                <div className="flex-1 space-y-2">
-                  <Label className="text-xs font-bold uppercase tracking-wider text-zinc-500">Class / Grade</Label>
-                  {customClass[item.id] || classes.length === 0 ? (
+      <SchoolSheetContent title="New kit order" description="Choose classes and quantities">
+        <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex min-h-0 flex-1 flex-col">
+          <div className={schoolForm.scrollBody}>
+            <SchoolFormSection icon={Package} title="Order items" tone="green"
+              badge={<span className={directory.tag} aria-live="polite">{total} {total === 1 ? "kit" : "kits"}</span>}>
+              {items.map((item, index) => (
+                <fieldset key={item.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_5rem_2.25rem] items-end gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 min-[520px]:grid-cols-[minmax(0,1fr)_7rem_2.5rem] min-[520px]:gap-3">
+                  <legend className="sr-only">Kit item {index + 1}</legend>
+                  <div className={schoolForm.field}>
+                    <Label htmlFor={`kit-class-${index}`} className={schoolForm.label}>Class</Label>
+                    {customClass[item.id] || classes.length === 0 ? (
+                      <Input
+                        id={`kit-class-${index}`}
+                        placeholder="e.g. Nursery"
+                        value={item.className}
+                        className={schoolForm.control}
+                        onChange={e => updateItem(item.id, 'className', e.target.value)}
+                      />
+                    ) : (
+                      <Select
+                        value={item.className}
+                        onValueChange={value => {
+                          if (value === 'custom') toggleCustomClass(item.id)
+                          else updateItem(item.id, 'className', value)
+                        }}
+                      >
+                        <SelectTrigger id={`kit-class-${index}`} className={schoolForm.control}>
+                          <SelectValue placeholder="Select class" />
+                        </SelectTrigger>
+                        <SelectContent className={schoolForm.menu}>
+                          {classes.map(c => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                          <SelectItem value="custom" className="font-semibold text-[#1556ad]">Enter custom class…</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+                  <div className={schoolForm.field}>
+                    <Label htmlFor={`kit-count-${index}`} className={schoolForm.label}>Quantity</Label>
                     <Input
-                      placeholder="e.g., Nursery"
-                      value={item.className}
-                      className="h-9"
-                      onChange={(e) => updateItem(item.id, 'className', e.target.value)}
-                    />
-                  ) : (
-                    <Select
-                      value={item.className}
-                      onValueChange={(val) => {
-                        if (val === 'custom') {
-                          toggleCustomClass(item.id)
-                        } else {
-                          updateItem(item.id, 'className', val)
-                        }
-                      }}
-                    >
-                      <SelectTrigger className="h-9">
-                        <SelectValue placeholder="Select class" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {classes.map(c => (
-                          <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
-                        ))}
-                        <SelectItem value="custom" className="font-semibold text-indigo-600">
-                          + Enter custom class...
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                  {classes.length > 0 && customClass[item.id] && (
-                    <button
-                      type="button"
-                      onClick={() => toggleCustomClass(item.id)}
-                      className="text-[10px] text-indigo-600 hover:underline font-medium uppercase tracking-wider"
-                    >
-                      Select from existing classes
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-end gap-4">
-                  <div className="w-24 space-y-2">
-                    <Label className="text-xs font-bold uppercase tracking-wider text-zinc-500">Quantity</Label>
-                    <Input
+                      id={`kit-count-${index}`}
                       type="number"
                       min="1"
-                      className="h-9 font-semibold"
+                      className={cn(schoolForm.control, 'tabular-nums')}
                       value={item.quantity}
-                      onChange={(e) => updateItem(item.id, 'quantity', parseInt(e.target.value) || 1)}
+                      onChange={e => updateItem(item.id, 'quantity', parseInt(e.target.value) || 1)}
                     />
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="h-9 w-9 text-rose-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg shrink-0"
+                    aria-label={`Remove kit item ${index + 1}`}
+                    className="h-10 w-full cursor-pointer rounded-lg text-rose-700 hover:bg-rose-50 hover:text-rose-800 disabled:text-slate-500"
                     onClick={() => removeItem(item.id)}
                     disabled={items.length === 1}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 aria-hidden="true" className="size-4" />
                   </Button>
-                </div>
-              </div>
-            ))}
-
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full border-dashed border-2 h-12 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 rounded-xl bg-white"
-              onClick={addItem}
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Another Class Kit
-            </Button>
+                  {classes.length > 0 && customClass[item.id] && (
+                    <button type="button" onClick={() => toggleCustomClass(item.id)}
+                      className="col-span-full cursor-pointer justify-self-start rounded py-1 text-xs font-medium text-[#1556ad] hover:underline focus-visible:outline-blue-500">
+                      Select from existing classes
+                    </button>
+                  )}
+                </fieldset>
+              ))}
+              <Button type="button" variant="outline" className={cn(schoolForm.secondary, 'w-full border-dashed border-blue-300 text-[#1556ad] hover:bg-blue-50')} onClick={addItem}>
+                <Plus aria-hidden="true" className="size-4" /> Add another class
+              </Button>
+            </SchoolFormSection>
+            <p className="pb-4 text-[13px] leading-5 text-slate-500">The admin sets kit prices when reviewing your order.</p>
           </div>
-
-          <SheetFooter className="p-6 bg-white border-t border-zinc-100 mt-auto">
-            <Button type="submit" className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm text-sm font-semibold" disabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Placing Order...
-                </>
-              ) : (
-                "Place Order"
-              )}
+          <SchoolSheetFooter error={null}>
+            <SheetClose asChild>
+              <Button type="button" variant="outline" className={schoolForm.secondary}>Cancel</Button>
+            </SheetClose>
+            <Button type="submit" className={schoolForm.primary} disabled={isSubmitting}>
+              {isSubmitting && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
+              {isSubmitting ? "Placing order…" : "Place order"}
             </Button>
-          </SheetFooter>
+          </SchoolSheetFooter>
         </form>
-      </SheetContent>
+      </SchoolSheetContent>
     </Sheet>
   )
 }

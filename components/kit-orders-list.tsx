@@ -52,7 +52,7 @@ export function KitOrdersList({ orders, isAdmin = true }: KitOrdersListProps) {
   return (
     <section aria-label="Kit orders" className="@container flex min-w-0 flex-col gap-4">
       <div className="flex flex-col gap-2.5 @min-[965px]:flex-row @min-[965px]:items-center @min-[965px]:justify-between">
-        <Tabs value={filter} onValueChange={setFilter} className="min-w-0">
+        <Tabs value={filter} onValueChange={setFilter} className={cn('min-w-0', !isAdmin && 'w-full')}>
           <TabsList aria-label="Filter orders by status" className="grid h-auto grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs @min-[370px]:grid-cols-3 @min-[680px]:flex">
             {filters.map(status => {
               const count = status === 'ALL' ? matching.length : matching.filter(order => order.status === status).length
@@ -60,10 +60,10 @@ export function KitOrdersList({ orders, isAdmin = true }: KitOrdersListProps) {
                 <TabsTrigger
                   key={status}
                   value={status}
-                  className="group h-8 min-w-0 cursor-pointer gap-1 rounded-[8px] px-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 focus-visible:ring-blue-600 data-[state=active]:bg-[#EAF2FF] data-[state=active]:text-[#06499D] data-[state=active]:shadow-none @min-[370px]:gap-1.5 @min-[370px]:px-2 @min-[370px]:text-xs @min-[680px]:flex-1"
+                  className="group h-8 min-w-0 cursor-pointer gap-1 rounded-[8px] px-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-50 focus-visible:ring-blue-600 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-800 data-[state=active]:shadow-none @min-[370px]:gap-1.5 @min-[370px]:px-2 @min-[370px]:text-xs @min-[680px]:flex-1"
                 >
                   {status[0]}{status.slice(1).toLowerCase()}
-                  <span className="truncate text-[11px] text-slate-500 tabular-nums group-data-[state=active]:text-[#1556ad]" title={String(count)}>{count}</span>
+                  <span className="truncate text-[11px] text-slate-500 tabular-nums group-data-[state=active]:text-blue-700" title={String(count)}>{count}</span>
                 </TabsTrigger>
               )
             })}
@@ -88,7 +88,7 @@ export function KitOrdersList({ orders, isAdmin = true }: KitOrdersListProps) {
           No orders match the current filters.
         </p>
       ) : !isAdmin ? (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 @min-[1120px]:grid-cols-2">
           {filteredOrders.map(order => <KitOrderCard key={order.id} order={order} isAdmin={false} />)}
         </div>
       ) : (
