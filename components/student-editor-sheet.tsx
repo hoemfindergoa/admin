@@ -110,8 +110,9 @@ function CollapsibleSection({ title, icon: Icon, children }: { title: string; ic
 export function StudentEditorSheet({ initialClass, initialSection, orgId, open, onOpenChange, onSaved, student, detail, classes, sections, subjects, houses }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
-  const [classId, setClassId] = useState(student?.class_id ?? initialClass ?? '')
-  const [sectionId, setSectionId] = useState(student?.section_id ?? initialSection ?? '')
+  const formerClass = student && !classes.some(item => item.id === student.class_id)
+  const [classId, setClassId] = useState(formerClass ? '' : student?.class_id ?? initialClass ?? '')
+  const [sectionId, setSectionId] = useState(formerClass ? '' : student?.section_id ?? initialSection ?? '')
   const [houseId, setHouseId] = useState(detail?.house_id ?? '')
   const [newHouse, setNewHouse] = useState('')
   const [siblings, setSiblings] = useState(detail?.siblings ?? [])
@@ -168,7 +169,7 @@ export function StudentEditorSheet({ initialClass, initialSection, orgId, open, 
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SchoolSheetContent title={student ? 'Edit student' : 'Add student'} description={student?.student_name || 'Enter the student’s enrolment and contact details.'}>
+      <SchoolSheetContent scene="backpack" title={student ? 'Edit student' : 'Add student'} description={student?.student_name || 'Enter the student’s enrolment and contact details.'}>
         <form id="student-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <div className={schoolForm.scrollBody}>
             <SchoolFormSection title="Enrolment" icon={GraduationCap} tone="blue">
@@ -176,7 +177,7 @@ export function StudentEditorSheet({ initialClass, initialSection, orgId, open, 
                 <div className={schoolForm.field}>
                   <Label htmlFor="student-class" className={schoolForm.label}>Class <span className="text-rose-600">*</span></Label>
                   <select id="student-class" required value={classId} onChange={event => { setClassId(event.target.value); setSectionId(''); setOptionalSubjects([]) }} className={selectControl}>
-                    <option value="">Select class</option>
+                    <option value="">{formerClass ? 'Select new class' : 'Select class'}</option>
                     {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </div>

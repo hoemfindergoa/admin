@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { SchoolSceneName } from '@/components/school-scene'
 import { Search, Users } from 'lucide-react'
 import { SchoolDashboardSurface, SchoolPageHeader } from '@/components/school-dashboard-surface'
 import { schoolForm } from '@/components/school-form'
@@ -15,8 +16,9 @@ export const directory = {
   caption: 'mb-1 block text-xs text-slate-500 @min-[860px]:hidden',
 }
 
-export function SchoolDirectory({ title, summary, actions, children, filters }: {
+export function SchoolDirectory({ title, scene, summary, actions, children, filters }: {
   title: string
+  scene: SchoolSceneName
   summary: ReactNode
   actions: ReactNode
   filters: ReactNode
@@ -25,7 +27,7 @@ export function SchoolDirectory({ title, summary, actions, children, filters }: 
   return (
     <SchoolDashboardSurface compact franchise>
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <SchoolPageHeader title={title}>{summary}</SchoolPageHeader>
+        <SchoolPageHeader title={title} scene={scene}>{summary}</SchoolPageHeader>
       </div>
       <section aria-label={title} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-3 @min-[660px]:px-5 @min-[660px]:py-4">

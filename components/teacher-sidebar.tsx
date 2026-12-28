@@ -19,5 +19,5 @@ export function TeacherSidebar({ orgId }: { orgId: string }) {
     return { ...item, href, active: pathname === href || (href !== `/teacher/${orgId}` && pathname.startsWith(`${href}/`)) }
   })
 
-  return <SchoolSidebar title="Teacher Portal" items={items} teacherAccount />
+  return <SchoolSidebar title="Teacher Portal" items={items} teacherAccount pushContent />
 }

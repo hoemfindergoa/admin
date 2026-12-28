@@ -1,7 +1,7 @@
 import { getOrganizations } from './actions'
 import { BookOpen, GraduationCap, IndianRupee, Users, type LucideIcon } from 'lucide-react'
 import { SchoolDashboardSurface } from '@/components/school-dashboard-surface'
-import { SchoolIllustration } from '@/components/school-form'
+import { SchoolScene } from '@/components/school-scene'
 import { cn } from '@/lib/utils'
 import { FranchiseList } from '@/components/franchise-list'
 import { createClient } from '@/utils/supabase/server'
@@ -46,7 +46,7 @@ export default async function DashboardRootPage() {
     const [{ count: students, error: studentsError }, { data: teachers, error: teachersError }, { count: classes, error: classesError }] = await Promise.all([
       admin.from('students').select('id', { count: 'exact', head: true }).in('org_id', visibleOrgIds),
       admin.from('school_teachers').select('status').in('org_id', visibleOrgIds),
-      admin.from('school_classes').select('id', { count: 'exact', head: true }).in('org_id', visibleOrgIds),
+      admin.from('school_classes').select('id', { count: 'exact', head: true }).in('org_id', visibleOrgIds).not('name', 'ilike', 'Preschool'),
     ])
     let revenue: number | null = null
     const canSeeFinance = financialOrgIds.length > 0
@@ -85,7 +85,9 @@ export default async function DashboardRootPage() {
               ? `Network totals across ${allOrgs.length} ${allOrgs.length === 1 ? 'school' : 'schools'}.`
               : 'Manage your school branches here.'}
           </p>
-          <CampusScene />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[47%] items-end justify-end overflow-hidden mask-l-from-80% @min-[520px]:flex">
+            <SchoolScene name="neighbourhood" />
+          </div>
         </div>
         {dashboardTotals && (
           <>
@@ -128,27 +130,6 @@ function NetworkMetric({ label, value, icon: Icon, tone }: {
         {label}
       </dt>
       <dd className="text-[20px] leading-7 font-semibold tracking-[-0.035em] wrap-anywhere tabular-nums @min-[540px]:text-[25px]">{value ?? '—'}</dd>
-    </div>
-  )
-}
-
-function CampusScene() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 hidden w-[520px] @min-[460px]:block">
-      <svg viewBox="0 0 520 110" fill="none" className="absolute right-0 bottom-0 hidden w-full @min-[820px]:block">
-        <path d="M65 110Q219 51 373 99Q461 69 520 81V110Z" fill="#dbeafe" />
-        <path d="M113 110Q241 87 323 102Q416 90 520 98V110Z" fill="#ceefdf" />
-        <path d="M22 68C87 64 80 21 126 34C167 45 104 74 112 50C120 28 169 73 222 34" stroke="#94b7e8" strokeWidth="1.6" strokeDasharray="3 6" strokeLinecap="round" />
-        <path d="M222 31L257 18L242 48L237 35Z" fill="#91b8f2" />
-        <path d="M237 35L257 18L233 33L232 42Z" fill="#326aca" />
-        <path d="M188 65H235M199 58H222M451 38H489M461 31H477" stroke="#c8dffb" strokeWidth="4" strokeLinecap="round" />
-        <g fill="#92d9b9">
-          <rect x="255" y="70" width="20" height="30" rx="10" />
-          <rect x="460" y="68" width="24" height="33" rx="12" />
-        </g>
-        <path d="M265 81V106M265 92L260 87M472 81V106M472 92L477 87" stroke="#39977c" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      <SchoolIllustration className="absolute right-4 bottom-0 w-32 @min-[660px]:right-10 @min-[660px]:w-44 @min-[820px]:right-[66px] @min-[820px]:w-[188px]" />
     </div>
   )
 }

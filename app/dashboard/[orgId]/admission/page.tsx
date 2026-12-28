@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { AdmissionWorkspace } from '@/components/admission-workspace'
 import { schoolToday } from '@/lib/school-date'
+import { admissionClasses } from '@/lib/school-classes'
 
 export default async function AdmissionPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params
@@ -25,24 +26,9 @@ export default async function AdmissionPage({ params }: { params: Promise<{ orgI
     return <div className="p-8"><p className="text-muted-foreground text-sm">You do not have permission to view this page.</p></div>
   }
 
-  // Fetch classes for the classroom multi-select
-  let { data: classes } = await supabase.from('school_classes').select('id, name, sort_order').eq('org_id', orgId).order('sort_order').order('name')
-
-  if (!classes || classes.length === 0) {
-    // Fallback to the requested default classes if none are configured yet
-    classes = [
-      { id: 'lkg', name: 'LKG', sort_order: 1 },
-      { id: 'nursery', name: 'NURSERY', sort_order: 2 },
-      { id: 'play-school', name: 'Play School', sort_order: 3 },
-      { id: 'pre-nursery', name: 'Pre Nursery', sort_order: 4 },
-      { id: 'ukg', name: 'UKG', sort_order: 5 },
-      { id: '1', name: 'Class 1', sort_order: 6 },
-      { id: '2', name: 'Class 2', sort_order: 7 },
-      { id: '3', name: 'Class 3', sort_order: 8 },
-      { id: '4', name: 'Class 4', sort_order: 9 },
-      { id: '5', name: 'Class 5', sort_order: 10 },
-    ]
-  }
+  const { data, error: classError } = await supabase.from('school_classes').select('id, name').eq('org_id', orgId).order('sort_order').order('name')
+  if (classError) throw new Error(classError.message)
+  const classes = admissionClasses(data)
 
   const admin = createAdminClient()
   const { data: formsData, error } = await admin

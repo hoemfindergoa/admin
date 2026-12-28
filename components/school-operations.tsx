@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { SchoolSceneName } from '@/components/school-scene'
 import type { LucideIcon } from 'lucide-react'
 import { SchoolPageHeader } from '@/components/school-dashboard-surface'
 import { cn } from '@/lib/utils'
@@ -16,12 +17,12 @@ const tones = {
 type IconProps = { icon: LucideIcon; tone: keyof typeof tones }
 type Metric = IconProps & { label: string; value: ReactNode; detail?: string; sample?: boolean }
 
-export function OperationsHeader({ title, children, metrics }: {
-  title: string; children: ReactNode; metrics?: Metric[]
+export function OperationsHeader({ title, children, metrics, scene }: {
+  title: string; children: ReactNode; metrics?: Metric[]; scene?: SchoolSceneName
 }) {
   return (
     <div className={operationsPanel}>
-      <SchoolPageHeader title={title}>{children}</SchoolPageHeader>
+      <SchoolPageHeader title={title} scene={scene}>{children}</SchoolPageHeader>
       {metrics && <OperationsMetrics metrics={metrics} />}
     </div>
   )

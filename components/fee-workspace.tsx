@@ -112,7 +112,7 @@ export function FeeWorkspace({ orgId, orgName, today, students, classes, assignm
   return (
     <SchoolDashboardSurface compact franchise>
       <div className={panel}>
-        <SchoolPageHeader title="Fees">
+        <SchoolPageHeader scene="savings" title="Fees">
           {tab === 'collect' ? (legacy ? 'All recorded payments' : `Student balances for ${monthLabel(month)}`)
             : tab === 'history' ? 'Find payments and print receipts.' : 'Set monthly, yearly or one-time fees.'}
         </SchoolPageHeader>
@@ -253,7 +253,7 @@ export function FeeWorkspace({ orgId, orgName, today, students, classes, assignm
                   <div className="min-w-0 flex-1 basis-48">
                     <h3 className="font-semibold wrap-anywhere text-slate-900">{item.name}</h3>
                     <p className="mt-1 text-xs text-slate-500">
-                      {item.target_type === 'ALL' ? 'All classes' : item.target_type === 'CLASS' ? classNames.get(item.target_class_id ?? '') : 'Assigned students'}
+                      {item.target_type === 'ALL' ? 'All classes' : item.target_type === 'CLASS' ? classNames.get(item.target_class_id ?? '') ?? 'Former class' : 'Assigned students'}
                       {' · '}{frequencies[item.frequency as keyof typeof frequencies] ?? item.frequency}
                     </p>
                   </div>

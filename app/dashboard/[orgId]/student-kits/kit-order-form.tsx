@@ -79,7 +79,7 @@ export function KitOrderForm({ orgId, classes }: KitOrderFormProps) {
           Create order
         </Button>
       </SheetTrigger>
-      <SchoolSheetContent title="New kit order" description="Choose classes and quantities">
+      <SchoolSheetContent scene="backpack" title="New kit order" description="Choose classes and quantities">
         <form onSubmit={handleSubmit} aria-busy={isSubmitting} className="flex min-h-0 flex-1 flex-col">
           <div className={schoolForm.scrollBody}>
             <SchoolFormSection icon={Package} title="Order items" tone="green"

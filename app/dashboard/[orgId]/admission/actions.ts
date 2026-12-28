@@ -5,6 +5,7 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { validSchoolDate } from '@/lib/school-date'
+import { admissionClasses } from '@/lib/school-classes'
 
 export async function createAdmissionForm(orgId: string, formData: FormData) {
   const supabase = createClient(await cookies())
@@ -32,6 +33,11 @@ export async function createAdmissionForm(orgId: string, formData: FormData) {
     || classes.some(id => typeof id !== 'string' || !id.trim())) {
     throw new Error('Please fill in all required fields.')
   }
+
+  const { data, error: classError } = await supabase.from('school_classes').select('id, name').eq('org_id', orgId)
+  if (classError) throw new Error(classError.message)
+  const eligibleIds = new Set(admissionClasses(data).map(item => item.id))
+  if (classes.some(id => !eligibleIds.has(id))) throw new Error('Choose available classes for this school.')
 
   const admin = createAdminClient()
 

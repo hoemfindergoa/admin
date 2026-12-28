@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { schoolDateLabel } from '@/lib/school-date'
+import { defaultAdmissionClasses } from '@/lib/school-classes'
 import { cn } from '@/lib/utils'
 
 type ClassOption = { id: string; name: string }
@@ -31,7 +32,7 @@ export function AdmissionWorkspace({ orgId, classes, forms, today, loadFailed }:
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [copied, setCopied] = useState('')
-  const names = new Map(classes.map(c => [c.id, c.name]))
+  const names = new Map([...defaultAdmissionClasses, ...classes].map(c => [c.id, c.name]))
   function classNames(form: AdmissionForm) {
     return form.classes.map(id => names.get(id) ?? 'Former class')
   }
@@ -52,7 +53,7 @@ export function AdmissionWorkspace({ orgId, classes, forms, today, loadFailed }:
   }
 
   return (
-    <SchoolDirectory title="Admissions"
+    <SchoolDirectory scene="welcome" title="Admissions"
       summary={loadFailed ? 'Admission forms' : `${forms.length} ${forms.length === 1 ? 'form' : 'forms'} · ${active} open · ${forms.length - active} closed`}
       filters={forms.length ? <>
         <DirectorySearch label="Search by form name or class" placeholder="Search forms or classes" value={query} onChange={setQuery} />
@@ -155,7 +156,7 @@ function CreateAdmissionSheet({ orgId, classes, today, open, setOpen, onCreated 
 
   return (
     <Sheet open={open} onOpenChange={value => { if (!pending) { setOpen(value); setError('') } }}>
-      <SchoolSheetContent title="Create admission form" description="Choose classes and a deadline.">
+      <SchoolSheetContent scene="discovery" title="Create admission form" description="Choose classes and a deadline.">
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
           <fieldset disabled={pending} className={cn(schoolForm.scrollBody, 'min-w-0 flex-1')}>
             <SchoolFormSection title="Form details" icon={FileText} tone="blue">

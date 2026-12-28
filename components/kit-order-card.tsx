@@ -13,6 +13,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { schoolForm } from "@/components/school-form"
+import { schoolClassName } from "@/lib/school-classes"
 
 export interface KitOrder {
   id: string
@@ -261,7 +262,7 @@ export function KitOrderCard({ order, isAdmin = true, active = true }: { order: 
                         <tbody className="divide-y divide-zinc-100">
                           {order.items?.map((item) => (
                             <tr key={item.id}>
-                              <td className="px-2 py-2.5 sm:px-4 font-medium">{item.class_name} Student Kit</td>
+                              <td className="px-2 py-2.5 sm:px-4 font-medium">{schoolClassName(item.class_name) ?? 'Former class'} Student Kit</td>
                               <td className="px-2 py-2.5 sm:px-4 text-center">{item.quantity}</td>
                               <td className="px-2 py-2.5 sm:px-4 text-right">₹{Number(item.unit_price).toLocaleString('en-IN')}</td>
                               <td className="px-2 py-2.5 sm:px-4 text-right font-semibold text-zinc-900">₹{Number(item.total_price).toLocaleString('en-IN')}</td>
@@ -337,7 +338,7 @@ export function KitOrderCard({ order, isAdmin = true, active = true }: { order: 
               <tbody className="divide-y divide-slate-100">
                 {order.items?.map(item => (
                   <tr key={item.id} className="hover:bg-slate-50/60">
-                    <td className="px-2.5 py-2.5 font-medium wrap-anywhere @min-[650px]:px-3">{item.class_name}</td>
+                    <td className="px-2.5 py-2.5 font-medium wrap-anywhere @min-[650px]:px-3">{schoolClassName(item.class_name) ?? 'Former class'}</td>
                     <td className="px-1.5 py-2 text-center text-slate-600">{item.quantity}</td>
                     {showPricing ? (
                       <td className="px-2 py-1.5 text-right">
@@ -345,7 +346,7 @@ export function KitOrderCard({ order, isAdmin = true, active = true }: { order: 
                           <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-xs text-slate-500">₹</span>
                           <Input
                             type="number"
-                            aria-label={`Unit price for ${item.class_name} in rupees`}
+                            aria-label={`Unit price for ${schoolClassName(item.class_name) ?? 'former class'} in rupees`}
                             className={cn(schoolForm.control, 'h-8 rounded-[7px] py-1 pr-1 pl-5 text-sm font-medium tabular-nums')}
                             value={prices[item.id] || ''}
                             onChange={event => setPrices({ ...prices, [item.id]: parseFloat(event.target.value) || 0 })}

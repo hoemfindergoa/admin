@@ -48,7 +48,7 @@ export function EditUserPermissionsSheet({
           <Shield className="size-3.5" aria-hidden="true" /> Permissions
         </Button>
       </SheetTrigger>
-      <SchoolSheetContent title="Edit permissions" description={user.name}>
+      <SchoolSheetContent scene="access" title="Edit permissions" description={user.name}>
         <div className={schoolForm.scrollBody}>
           <PermissionFields selected={selected} onChange={setSelected} disabled={isPending} />
         </div>

@@ -50,7 +50,7 @@ export function InviteUserSheet({ orgId, trigger }: InviteUserSheetProps) {
       <SheetTrigger asChild>
         {trigger ?? <Button className={schoolForm.primary}><UserPlus className="size-4" aria-hidden="true" />Invite user</Button>}
       </SheetTrigger>
-      <SchoolSheetContent title="Invite staff member" description="Give a staff member access to this franchise.">
+      <SchoolSheetContent scene="letters" title="Invite staff member" description="Give a staff member access to this franchise.">
         <form ref={formRef} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className={schoolForm.scrollBody}>
             <StaffInviteFields disabled={isPending} />

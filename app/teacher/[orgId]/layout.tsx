@@ -39,7 +39,7 @@ export default async function TeacherLayout({
   return (
     <div className="flex min-h-screen w-full bg-background">
       <TeacherSidebar orgId={orgId} />
-      <div className="flex min-h-screen flex-col sm:gap-4 sm:py-0 w-full min-w-0 overflow-y-auto">
+      <div className="flex h-dvh min-w-0 flex-1 flex-col overflow-y-auto sm:gap-4">
         <DashboardTopNav orgId={orgId} orgName={org.name} orgLogo={org.logo_url} allOrgs={[{ id: org.id, name: org.name, logo_url: org.logo_url }]} isSuperAdmin={false} />
         <main className="flex-1 items-start p-4 sm:px-6 sm:py-6 w-full">
           {children}

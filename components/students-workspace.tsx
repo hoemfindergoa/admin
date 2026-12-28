@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Download, FileSpreadsheet, GraduationCap, Pencil, Plus, Upload, Home, User } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { schoolClassName } from '@/lib/school-classes'
 import { directory, DirectoryEmpty, DirectorySearch, DirectoryStatus, PersonAvatar, SchoolDirectory } from '@/components/school-directory'
 import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
 import { Input } from '@/components/ui/input'
@@ -216,10 +217,12 @@ export function StudentsWorkspace({
       .some(value => value?.toLowerCase().includes(term)))
   const grid = '@min-[860px]:grid-cols-[minmax(170px,1.35fr)_minmax(140px,1fr)_minmax(235px,1.2fr)_135px]'
   const profile = viewing ? detailMap.get(viewing.id) : undefined
+  const profileSection = viewing && sections.find(s => s.id === viewing.section_id)
   const edit = (item: Student | null) => { setViewing(null); setEditing(item); setEditorOpen(true) }
 
   return (
     <SchoolDirectory
+      scene="playground"
       title="Students"
       summary={`${visible.length} of ${countLabel(students.length, 'student')} · ${countLabel(classes.length, 'class', 'classes')} · ${countLabel(sections.length, 'section')}`}
       actions={<>
@@ -286,6 +289,7 @@ export function StudentsWorkspace({
                   const classId = event.target.value
                   setAssignments(current => ({ ...current, [student.id]: { classId, sectionId: sectionsByClass[classId]?.[0]?.id ?? '' } }))
                 }}>
+                {!classes.some(item => item.id === value.classId) && <option value={value.classId} disabled>Former class</option>}
                 {classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
               <select aria-label={`Section for ${student.student_name}`} className={cn(directory.filter, 'h-9 w-2/5')} value={value.sectionId}
@@ -320,7 +324,7 @@ export function StudentsWorkspace({
           }} />
       )}
       <Sheet open={bulkOpen} onOpenChange={setBulkOpen}>
-        <SchoolSheetContent title="Bulk upload students" description="Import up to 500 students from Excel or CSV.">
+        <SchoolSheetContent scene="backpack" title="Bulk upload students" description="Import up to 500 students from Excel or CSV.">
           <div className={schoolForm.scrollBody}>
             <SchoolFormSection title="Prepare your file" icon={Download} tone="blue">
               <p className="text-[13px] leading-5 text-slate-600">Use existing class and section names. Enter siblings and concessions as JSON lists. Add photos after import.</p>
@@ -337,7 +341,7 @@ export function StudentsWorkspace({
                   <table className="w-full text-left text-xs [&_td]:p-2 [&_th]:p-2">
                     <thead className="bg-slate-50 text-slate-600"><tr><th>Student</th><th>Class</th><th>Section</th></tr></thead>
                     <tbody>{rows.slice(0, 8).map((row, i) => (
-                      <tr className="border-t border-slate-100" key={i}><td>{row.student_name || 'Missing name'}</td><td>{row.class}</td><td>{row.section}</td></tr>
+                      <tr className="border-t border-slate-100" key={i}><td>{row.student_name || 'Missing name'}</td><td>{schoolClassName(row.class) ?? 'Unavailable class'}</td><td>{row.section}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
@@ -358,13 +362,16 @@ export function StudentsWorkspace({
 
       <Sheet open={!!viewing} onOpenChange={open => { if (!open) setViewing(null) }}>
         {viewing && (
-          <SchoolSheetContent title="Student profile" description={viewing.admission_number || 'Student details'}>
+          <SchoolSheetContent scene="discovery" title="Student profile" description={viewing.admission_number || 'Student details'}>
             <div className={schoolForm.scrollBody}>
               <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 py-5">
                 <PersonAvatar name={viewing.student_name} src={profile?.profile_picture_url} large />
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-semibold tracking-tight wrap-anywhere">{viewing.student_name}</h2>
-                  <p className="mt-1 text-[13px] text-slate-500">{classes.find(c => c.id === viewing.class_id)?.name} · Section {sections.find(s => s.id === viewing.section_id)?.name}</p>
+                  <p className="mt-1 text-[13px] text-slate-500">
+                    {classes.find(c => c.id === viewing.class_id)?.name ?? 'Former class'}
+                    {profileSection && ` · Section ${profileSection.name}`}
+                  </p>
                 </div>
                 <DirectoryStatus status={viewing.status} />
               </div>

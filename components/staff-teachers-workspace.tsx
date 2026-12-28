@@ -81,6 +81,7 @@ export function StaffTeachersWorkspace({ orgId, data }: { orgId: string; data: S
 
   return (
     <SchoolDirectory
+      scene="classroom"
       title="Staff & Teachers"
       summary={`${active} active · ${data.teachers.length - active} pending · ${teachers.length} shown`}
       actions={
@@ -138,7 +139,7 @@ export function StaffTeachersWorkspace({ orgId, data }: { orgId: string; data: S
         hint={data.teachers.length ? 'Try a different name or invitation status.' : 'Add a teacher to invite them to the teacher portal.'} />}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SchoolSheetContent title="Add teacher" description="Create a teacher profile and send an invitation.">
+        <SchoolSheetContent scene="classroom" title="Add teacher" description="Create a teacher profile and send an invitation.">
           <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className={schoolForm.scrollBody}>
               <SchoolFormSection title="Teacher details" icon={GraduationCap} tone="blue">

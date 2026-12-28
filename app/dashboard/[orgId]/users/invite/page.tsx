@@ -27,7 +27,7 @@ export default async function InviteUserPage({
   return (
     <SchoolDashboardSurface compact franchise>
       <div className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <SchoolPageHeader title="Invite staff member">Choose access for this franchise.</SchoolPageHeader>
+        <SchoolPageHeader scene="letters" title="Invite staff member">Choose access for this franchise.</SchoolPageHeader>
         <form action={handleInvite} className="px-5 pb-5 sm:px-7">
           <StaffInviteFields />
           <div className="mt-4 flex flex-wrap justify-end gap-2">

@@ -52,6 +52,7 @@ export function SchoolUsersWorkspace({ orgId, members, canManage }: { orgId: str
 
   return (
     <SchoolDirectory
+      scene="access"
       title="User management"
       summary={`${active} active · ${members.length - active} pending · ${results.length} shown`}
       actions={canManage && <InviteUserSheet orgId={orgId} />}

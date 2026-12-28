@@ -13,7 +13,8 @@ import supabase from "@/utils/supabase/supabase";
 export default function Footer() {
   const pathname = usePathname()
   const isAuthPage = ['/login', '/forgot-password', '/set-password'].includes(pathname)
-  const showSiteFooter = pathname !== '/' && !isAuthPage
+  const isPortal = pathname === '/parent' || pathname.startsWith('/parent/') || pathname.startsWith('/teacher/')
+  const showSiteFooter = pathname !== '/' && !isAuthPage && !isPortal
   const [isHealthy, setIsHealthy] = useState(false);
 
   useEffect(() => {
@@ -50,7 +51,7 @@ export default function Footer() {
     )
   }
 
-  if (!showSiteFooter || pathname.startsWith('/teacher/') || pathname.startsWith('/parent/')) return null
+  if (!showSiteFooter) return null
 
   return (
     <footer className="bg-white border-t border-gray-200 font-sans">

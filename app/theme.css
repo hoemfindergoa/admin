@@ -218,6 +218,7 @@ html.dark .theme-sun { color: #ffd476; }
     padding: 3px;
   }
   html.dark [data-school-surface] { background-color: var(--canvas); }
+  html.dark .school-scene { color: #b4cdf0; filter: brightness(.92) saturate(.9); }
   html.dark [data-school-surface] > [aria-hidden]:first-child {
     background-image: radial-gradient(ellipse at 0% 0%, #132d50, transparent 58%), radial-gradient(ellipse at 100% 96%, #102f32, transparent 54%);
   }

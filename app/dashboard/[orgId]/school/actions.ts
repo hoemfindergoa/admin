@@ -4,11 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
-
-const CLASS_OPTIONS = [
-  'Preschool', 'Day Care', 'Pre Nursery', 'Nursery', 'LKG', 'UKG',
-  ...Array.from({ length: 12 }, (_, index) => `Class ${index + 1}`),
-]
+import { CLASS_OPTIONS, managedClassDirectory, managedClasses } from '@/lib/school-classes'
 
 async function getSchoolAccess(orgId: string, permission: 'manage_school' | 'students' | 'staff') {
   const supabase = createClient(await cookies())
@@ -49,7 +45,9 @@ export async function getSchoolData(orgId: string) {
   const { data: teachers, error: teacherError } = await createAdminClient().from('school_teachers').select('id, name, email, phone, status').eq('org_id', orgId).order('name')
   if (teacherError) throw new Error(teacherError.message)
   
-  let studentsWithUrls = students ?? []
+  const directory = managedClassDirectory(classes, sections)
+  const sectionIds = new Set(directory.sections.map(item => item.id))
+  let studentsWithUrls = (students ?? []).filter(item => sectionIds.has(item.section_id))
   if (studentsWithUrls.length > 0) {
     const admin = createAdminClient()
     const paths = studentsWithUrls.map(s => {
@@ -73,9 +71,8 @@ export async function getSchoolData(orgId: string) {
   }
 
   return { 
-    classes: classes ?? [], 
-    sections: sections ?? [], 
-    subjects: subjects ?? [], 
+    ...directory,
+    subjects: (subjects ?? []).filter(item => sectionIds.has(item.section_id)),
     teachers: teachers ?? [], 
     sectionTeachers: sectionTeachers ?? [], 
     subjectTeachers: subjectTeachers ?? [],
@@ -174,12 +171,15 @@ export async function addSchoolClass(orgId: string, name: string) {
   const supabase = await getSchoolAccess(orgId, 'manage_school')
   const selected = CLASS_OPTIONS.find((item) => item.toLowerCase() === name.trim().toLowerCase())
   if (!selected) throw new Error('Choose a class from the list.')
-  const { data: current, error: listError } = await supabase.from('school_classes').select('id').eq('org_id', orgId)
+  const { data: current, error: listError } = await supabase.from('school_classes').select('name').eq('org_id', orgId)
   if (listError) throw new Error(listError.message)
-  const { error } = await supabase.from('school_classes').insert({ org_id: orgId, name: selected, sort_order: CLASS_OPTIONS.indexOf(selected) })
+  const existing = managedClasses(current ?? [])
+  if (existing.some(item => item.name.trim().toLowerCase() === selected.toLowerCase())) throw new Error('This class already exists.')
+  // Preschool occupied position zero. Keep the other positions stable for existing schools.
+  const { error } = await supabase.from('school_classes').insert({ org_id: orgId, name: selected, sort_order: CLASS_OPTIONS.indexOf(selected) + 1 })
   if (error) throw new Error(error.code === '23505' ? 'This class already exists.' : error.message)
   revalidatePath(`/dashboard/${orgId}/school`)
-  return { count: (current?.length ?? 0) + 1 }
+  return { count: existing.length + 1 }
 }
 
 export async function addSchoolSection(orgId: string, classId: string, name: string) {
@@ -242,7 +242,9 @@ export async function getTeacherAssignments(orgId: string) {
   if (classError || sectionError || subjectError || sectionTeacherError || subjectTeacherError) throw new Error(classError?.message ?? sectionError?.message ?? subjectError?.message ?? sectionTeacherError?.message ?? subjectTeacherError?.message)
   const { data: teachers, error: teacherError } = await createAdminClient().from('school_teachers').select('id, name, email, phone, status').eq('org_id', orgId).order('name')
   if (teacherError) throw new Error(teacherError.message)
-  return { classes: classes ?? [], sections: sections ?? [], subjects: subjects ?? [], sectionTeachers: sectionTeachers ?? [], subjectTeachers: subjectTeachers ?? [], teachers: teachers ?? [] }
+  const directory = managedClassDirectory(classes, sections)
+  const sectionIds = new Set(directory.sections.map(item => item.id))
+  return { ...directory, subjects: (subjects ?? []).filter(item => sectionIds.has(item.section_id)), sectionTeachers: sectionTeachers ?? [], subjectTeachers: subjectTeachers ?? [], teachers: teachers ?? [] }
 }
 
 export async function addSchoolHouse(orgId: string, formData: FormData) {

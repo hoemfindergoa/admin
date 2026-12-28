@@ -46,7 +46,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ orgId
 
   return (
     <SchoolDashboardSurface compact franchise>
-      <OperationsHeader title="Franchise settings">School profile, contact details and academic session</OperationsHeader>
+      <OperationsHeader scene="settings" title="Franchise settings">School profile, contact details and academic session</OperationsHeader>
       <section className={cn(operationsPanel, 'flex flex-wrap items-center gap-4 p-4 @min-[660px]:p-5')}>
         <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-blue-50 @min-[520px]:size-20">
           {org.logo_url ? (

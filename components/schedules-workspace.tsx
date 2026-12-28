@@ -188,7 +188,7 @@ export function SchedulesWorkspace({
 
   return (
     <SchoolDashboardSurface compact franchise>
-      <OperationsHeader title="Schedules">School events, holidays and class timetables</OperationsHeader>
+      <OperationsHeader scene="calendar" title="Schedules">School events, holidays and class timetables</OperationsHeader>
 
       {!schemaReady && (
         <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-[13px] font-medium text-amber-800">
@@ -263,7 +263,7 @@ export function SchedulesWorkspace({
       </Tabs>
 
       <Sheet open={showEventSheet} onOpenChange={setShowEventSheet}>
-        <SchoolSheetContent title={editingEvent ? 'Edit event' : 'Create event'} description="School calendar">
+        <SchoolSheetContent scene="calendar" title={editingEvent ? 'Edit event' : 'Create event'} description="School calendar">
           <form onSubmit={handleCreateEvent} className="flex min-h-0 flex-1 flex-col" aria-busy={pending}>
             <div className={schoolForm.scrollBody}>
               <SchoolFormSection title="Event details" icon={CalendarDays} tone="blue">

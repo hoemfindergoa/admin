@@ -129,7 +129,7 @@ function Register({ orgId, data, teacherPortal }: Props) {
   return (
     <SchoolDashboardSurface compact franchise>
       <div className={panel + ' overflow-hidden'}>
-        <SchoolPageHeader title="Attendance">
+        <SchoolPageHeader scene="attendance" title="Attendance">
           <span className="hidden @min-[480px]:inline">{date === today && 'Today · '}{schoolDateLabel(date, true)}</span>
           <span className="@min-[480px]:hidden">{date === today && 'Today · '}{schoolDateLabel(date)}</span>
           <span className="mx-2 text-slate-400">·</span>

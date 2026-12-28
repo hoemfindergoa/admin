@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { DashboardInteractive } from '@/components/dashboard-interactive'
 import { schoolToday } from '@/lib/school-date'
+import { managedClasses } from '@/lib/school-classes'
 
 export default async function FranchiseDashboardPage({ params }: { params: Promise<{ orgId: string }> }) {
   const { orgId } = await params
@@ -23,11 +24,13 @@ export default async function FranchiseDashboardPage({ params }: { params: Promi
   const admin = createAdminClient()
   
   // 1. Fetch Core Metrics
-  const [{ count: studentCount }, { data: teachers }, { count: classCount }] = await Promise.all([
+  const [{ count: studentCount }, { data: teachers }, { data: classes }] = await Promise.all([
     admin.from('students').select('id', { count: 'exact', head: true }).eq('org_id', orgId),
     admin.from('school_teachers').select('status').eq('org_id', orgId),
-    admin.from('school_classes').select('id', { count: 'exact', head: true }).eq('org_id', orgId),
+    admin.from('school_classes').select('id, name').eq('org_id', orgId),
   ])
+  const allClasses = managedClasses(classes)
+  const classCount = classes ? allClasses.length : null
   const activeTeachers = teachers?.filter((t) => t.status === 'ACTIVE').length ?? 0
   const pendingTeachers = teachers?.filter((t) => t.status === 'PENDING').length ?? 0
 
@@ -61,16 +64,12 @@ export default async function FranchiseDashboardPage({ params }: { params: Promi
     .eq('org_id', orgId)
     .eq('date', todayDateStr)
 
-  // Get classes and students to map it
-  const [{ data: allClasses }, { data: allStudents }] = await Promise.all([
-    admin.from('school_classes').select('id, name').eq('org_id', orgId),
-    admin.from('students').select('id, class_id').eq('org_id', orgId)
-  ])
+  const { data: allStudents } = await admin.from('students').select('id, class_id').eq('org_id', orgId)
 
   // Aggregate
   const attendanceStats: Record<string, { present: number, absent: number, late: number }> = {}
   
-  if (allClasses && allStudents && attendance) {
+  if (allStudents && attendance) {
     // Initialize stats for each class
     allClasses.forEach(c => {
       attendanceStats[c.name] = { present: 0, absent: 0, late: 0 }

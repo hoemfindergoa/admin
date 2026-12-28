@@ -1,4 +1,5 @@
 import 'server-only'
+import { managedClasses } from './school-classes'
 import { createAdminClient } from '@/utils/supabase/admin'
 import type { FeeData, FeePayment, FeePlan, FeeStudent, FeeAssignment } from './school-fees'
 
@@ -72,7 +73,7 @@ export async function loadFeeData(orgId: string, studentId?: string): Promise<Fe
       return { ...student, active_fee: detail?.active_fee ?? null, admission_date: detail?.admission_date ?? null }
     }).sort((a, b) => a.student_name.localeCompare(b.student_name)),
     payments: (ledger?.payments ?? []).sort((a, b) => b.payment_date.localeCompare(a.payment_date)),
-    classes: classes.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })),
+    classes: managedClasses<FeeData['classes'][number]>(classes).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })),
     plans: mode === 'full' && setup ? setup.plans.sort((a, b) => b.created_at.localeCompare(a.created_at)) : [],
     assignments: setup?.assignments ?? [],
     mode, canEndPlans: setup?.canEndPlans ?? false,

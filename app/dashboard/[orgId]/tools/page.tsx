@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { managedClassDirectory } from '@/lib/school-classes'
 import { cookies } from 'next/headers'
 import { SchoolToolsWorkspace } from '@/components/school-tools-workspace'
 import { createClient } from '@/utils/supabase/server'
@@ -25,5 +26,5 @@ export default async function SchoolToolsPage({ params }: { params: Promise<{ or
   ])
   if (studentsError || classesError || sectionsError) throw new Error(studentsError?.message ?? classesError?.message ?? sectionsError?.message)
 
-  return <SchoolToolsWorkspace orgName={org.name} logoUrl={org.logo_url} students={students ?? []} classes={classes ?? []} sections={sections ?? []} />
+  return <SchoolToolsWorkspace orgName={org.name} logoUrl={org.logo_url} students={students ?? []} {...managedClassDirectory(classes, sections)} />
 }

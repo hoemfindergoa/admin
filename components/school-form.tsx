@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { SchoolScene, type SchoolSceneName } from '@/components/school-scene'
 import { AlertCircle, type LucideIcon } from 'lucide-react'
 import { SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
@@ -53,10 +54,11 @@ export function SchoolFormSection({ icon: Icon, tone, title, badge, action, chil
 type SchoolSheetContentProps = {
   title: string
   description: string
+  scene?: SchoolSceneName
   children: ReactNode
 }
 
-export function SchoolSheetContent({ title, description, children }: SchoolSheetContentProps) {
+export function SchoolSheetContent({ title, description, scene, children }: SchoolSheetContentProps) {
   return (
     <SheetContent
       side="right"
@@ -72,7 +74,9 @@ export function SchoolSheetContent({ title, description, children }: SchoolSheet
       <SheetHeader className="relative isolate shrink-0 gap-1 space-y-0 overflow-hidden border-b border-slate-200 bg-linear-to-r from-white via-white to-blue-50 py-4 pr-14 pl-5 text-left min-[520px]:py-5 min-[520px]:pr-48 min-[520px]:pl-7">
         <SheetTitle className="text-[22px] leading-7 font-semibold tracking-[-0.035em] text-slate-950">{title}</SheetTitle>
         <SheetDescription title={description} className="truncate text-[13px] leading-5 text-slate-600">{description}</SheetDescription>
-        <SchoolIllustration className="absolute right-14 bottom-0 -z-10 hidden w-32 min-[520px]:block" />
+        {scene ? <SchoolScene name={scene} compact /> : (
+          <SchoolIllustration className="absolute right-14 bottom-0 -z-10 hidden w-32 min-[520px]:block" />
+        )}
       </SheetHeader>
       {children}
     </SheetContent>

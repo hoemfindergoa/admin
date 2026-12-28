@@ -3,12 +3,19 @@
 import { createClient } from "@/utils/supabase/server"
 import { cookies } from "next/headers"
 import { revalidatePath } from "next/cache"
+import { schoolClassName } from "@/lib/school-classes"
 
 export async function placeStudentKitOrder(orgId: string, items: { className: string, quantity: number }[]) {
   const supabase = createClient(await cookies())
   
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
+
+  const orderItems = items.map(item => {
+    const name = schoolClassName(item.className)
+    if (!name) throw new Error("Choose an available class for each kit.")
+    return { class_name: name, quantity: item.quantity, unit_price: 0, total_price: 0 }
+  })
 
   // Pricing is set by admin upon review, initially 0
   const totalAmount = 0
@@ -23,13 +30,7 @@ export async function placeStudentKitOrder(orgId: string, items: { className: st
   if (orderError) throw new Error(orderError.message)
 
   // Insert the items
-  const itemsToInsert = items.map(item => ({
-    order_id: order.id,
-    class_name: item.className,
-    quantity: item.quantity,
-    unit_price: 0,
-    total_price: 0
-  }))
+  const itemsToInsert = orderItems.map(item => ({ ...item, order_id: order.id }))
 
   const { error: itemsError } = await supabase
     .from('student_kit_order_items')

@@ -47,7 +47,7 @@ function FeeSheet({ title, description, children, onClose, onSubmit, action, dis
   }
   return (
     <Sheet open onOpenChange={open => { if (!open && !pending) onClose() }}>
-      <SchoolSheetContent title={title} description={description}>
+      <SchoolSheetContent scene="savings" title={title} description={description}>
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col" onChange={() => setError(null)}>
           <div className={schoolForm.scrollBody}>
             <fieldset disabled={pending} className="min-w-0">{children}</fieldset>

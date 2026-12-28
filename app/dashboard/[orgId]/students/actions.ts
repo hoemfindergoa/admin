@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { managedClassDirectory, managedClasses, schoolClassName } from '@/lib/school-classes'
 
 async function getStudentAccess(orgId: string) {
   const supabase = createClient(await cookies())
@@ -38,7 +39,16 @@ export async function getStudentWorkspace(orgId: string) {
     const { data } = await admin.storage.from('student-profile-images').createSignedUrl(item.profile_picture_path, 3600)
     return { ...item, profile_picture_url: data?.signedUrl ?? null }
   }))
-  return { students: students ?? [], classes: classes ?? [], sections: sections ?? [], details: detailed, houses: houses ?? [], subjects: subjects ?? [] }
+  // Keep students from retired classes available for reassignment.
+  return { students: students ?? [], ...managedClassDirectory(classes, sections), details: detailed, houses: houses ?? [], subjects: subjects ?? [] }
+}
+
+async function requireStudentSection(supabase: ReturnType<typeof createClient>, orgId: string, classId: string, sectionId: string) {
+  const { data: section, error } = await supabase.from('school_sections').select('id, school_classes!inner(name)')
+    .eq('org_id', orgId).eq('class_id', classId).eq('id', sectionId).maybeSingle()
+  if (error || !section) throw new Error(error?.message ?? 'Choose a section within the selected class.')
+  const schoolClass = Array.isArray(section.school_classes) ? section.school_classes[0] : section.school_classes
+  if (!schoolClassName(schoolClass?.name)) throw new Error('Choose an available class for this student.')
 }
 
 const studentDetailKeys = [
@@ -68,8 +78,7 @@ export async function saveStudent(orgId: string, formData: FormData) {
   const category = String(formData.get('category') ?? '').trim() || 'General'
   const studentType = String(formData.get('student_type') ?? '').trim() || 'Regular'
   if (!classId || !sectionId || !studentName || !phone) throw new Error('Fill in class, section, name, and phone.')
-  const { data: section, error: sectionError } = await supabase.from('school_sections').select('id').eq('org_id', orgId).eq('class_id', classId).eq('id', sectionId).maybeSingle()
-  if (sectionError || !section) throw new Error(sectionError?.message ?? 'Choose a section within the selected class.')
+  await requireStudentSection(supabase, orgId, classId, sectionId)
 
   const detail: Record<string, string | null> = {}
   for (const key of studentDetailKeys) detail[key] = String(formData.get(key) ?? '').trim() || null
@@ -209,7 +218,7 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
     supabase.from('school_subjects').select('id, class_id, section_id, name').eq('org_id', orgId),
   ])
   if (classError || sectionError || subjectError) throw new Error(classError?.message ?? sectionError?.message ?? subjectError?.message)
-  const classByName = new Map((classes ?? []).map((item) => [item.name.trim().toLowerCase(), item]))
+  const classByName = new Map(managedClasses(classes).map((item) => [item.name.toLowerCase(), item]))
   const errors: string[] = []
   const seenAdmissions = new Set<string>()
   const prepared = rows.map((row, index) => {
@@ -218,7 +227,7 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
     const studentPhone = String(row.phone ?? '').trim()
     const studentType = String(row.student_type ?? '').trim() || 'Regular'
     const category = String(row.category ?? '').trim() || 'General'
-    const classItem = classByName.get(String(row.class ?? '').trim().toLowerCase())
+    const classItem = classByName.get(schoolClassName(String(row.class ?? ''))?.toLowerCase() ?? '')
     const sectionItem = (sections ?? []).find((item) => item.class_id === classItem?.id && item.name.trim().toLowerCase() === String(row.section ?? '').trim().toLowerCase())
     const admission = String(row.admission_number ?? '').trim()
     if (!studentName) errors.push(`Row ${line}: student_name is required.`)
@@ -383,8 +392,7 @@ export async function assignStudent(orgId: string, studentId: string, classId: s
   const supabase = await getStudentAccess(orgId)
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Please sign in to continue.')
-  const { data: section, error: sectionError } = await supabase.from('school_sections').select('id').eq('org_id', orgId).eq('class_id', classId).eq('id', sectionId).maybeSingle()
-  if (sectionError || !section) throw new Error(sectionError?.message ?? 'Choose a section within the selected class.')
+  await requireStudentSection(supabase, orgId, classId, sectionId)
   const { error } = await supabase.from('students').update({ class_id: classId, section_id: sectionId, updated_by: user.id, updated_by_email: user.email ?? null }).eq('org_id', orgId).eq('id', studentId)
   if (error) throw new Error(error.message)
   revalidatePath(`/dashboard/${orgId}/students`)

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { managedClassDirectory, schoolClassName } from '@/lib/school-classes'
 
 async function getTeacher(supabase: ReturnType<typeof createClient>, orgId: string) {
   const { data: { user } } = await supabase.auth.getUser()
@@ -36,7 +37,9 @@ export async function getTeacherClassroom(orgId: string) {
     : { data: [], error: null }
   const { data: classes, error: classesError } = classResult
   if (classesError) throw new Error(classesError.message)
-  const visibleStudents = students ?? []
+  const directory = managedClassDirectory(classes, assignedSections)
+  const visibleIds = new Set(directory.classes.map(item => item.id))
+  const visibleStudents = (students ?? []).filter(item => visibleIds.has(item.class_id))
   const studentIds = visibleStudents.map((item) => item.id)
   const { data: parentLinks, error: linkError } = studentIds.length
     ? await supabase.from('school_parent_students').select('student_id, parent_id').eq('org_id', orgId).in('student_id', studentIds)
@@ -53,7 +56,12 @@ export async function getTeacherClassroom(orgId: string) {
   if (messageError) throw new Error(messageError.message)
   const { data: classUpdates, error: updatesError } = await supabase.from('school_class_updates').select('id, class_id, section_id, teacher_id, kind, title, body, due_date, created_at').eq('org_id', orgId).order('created_at', { ascending: false }).limit(100)
   if (updatesError) throw new Error(updatesError.message)
-  return { teacher, orgName: org?.name ?? 'School', classes: classes ?? [], sections: assignedSections ?? [], subjects: assignedSubjects ?? [], students: visibleStudents, parents: parents ?? [], parentLinks: parentLinks ?? [], messages: messages ?? [], classUpdates: classUpdates ?? [] }
+  return {
+    teacher, orgName: org?.name ?? 'School', ...directory,
+    subjects: (assignedSubjects ?? []).filter(item => visibleIds.has(item.class_id)),
+    students: visibleStudents, parents: parents ?? [], parentLinks: parentLinks ?? [], messages: messages ?? [],
+    classUpdates: (classUpdates ?? []).filter(item => visibleIds.has(item.class_id)),
+  }
 }
 
 export async function sendParentMessage(orgId: string, studentId: string, body: string) {
@@ -86,8 +94,8 @@ export async function createTeacherClassUpdate(orgId: string, formData: FormData
   if (title.length > 120 || body.length > 5000) throw new Error('Keep the title under 120 characters and details under 5,000 characters.')
   if (kind === 'HOMEWORK' && dueDate && Number.isNaN(Date.parse(dueDate))) throw new Error('Choose a valid due date.')
 
-  const { data: assignedClass, error: classError } = await supabase.from('school_classes').select('id').eq('org_id', orgId).eq('id', classId).maybeSingle()
-  if (classError || !assignedClass) throw new Error(classError?.message ?? 'You are not assigned to this class.')
+  const { data: assignedClass, error: classError } = await supabase.from('school_classes').select('name').eq('org_id', orgId).eq('id', classId).maybeSingle()
+  if (classError || !schoolClassName(assignedClass?.name)) throw new Error(classError?.message ?? 'You are not assigned to this class.')
   const { data: assignedSection, error: sectionError } = await supabase.from('school_sections').select('id').eq('org_id', orgId).eq('class_id', classId).eq('id', sectionId).maybeSingle()
   if (sectionError || !assignedSection) throw new Error(sectionError?.message ?? 'You are not assigned to this section.')
 

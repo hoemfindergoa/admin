@@ -5,6 +5,7 @@ import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
 import { schoolToday, validSchoolDate } from '@/lib/school-date'
+import { managedClassDirectory } from '@/lib/school-classes'
 import { loadTeacherDay, writeTeacherDay } from '@/lib/teacher-register'
 import { validMark, type AttendanceRegister, type RegisterEntry } from '@/lib/school-attendance'
 
@@ -61,11 +62,12 @@ export async function getAttendanceWorkspace(
     roster.from('school_sections').select('id, class_id, name').eq('org_id', orgId).order('name'),
   ])
   if (classes.error || sections.error) throw new Error('Could not load the classes and sections.')
-  result.classes = classes.data
-  result.sections = sections.data
-  const firstClass = classes.data.find(c => sections.data.some(s => s.class_id === c.id)) ?? classes.data[0]
-  result.classId = classes.data.find(c => c.id === classId)?.id ?? firstClass?.id ?? ''
-  const available = sections.data.filter(s => s.class_id === result.classId)
+  const directory = managedClassDirectory(classes.data, sections.data)
+  result.classes = directory.classes
+  result.sections = directory.sections
+  const firstClass = result.classes.find(c => result.sections.some(s => s.class_id === c.id)) ?? result.classes[0]
+  result.classId = result.classes.find(c => c.id === classId)?.id ?? firstClass?.id ?? ''
+  const available = result.sections.filter(s => s.class_id === result.classId)
   result.sectionId = available.find(s => s.id === sectionId)?.id ?? available[0]?.id ?? ''
   if ((classId && classId !== result.classId) || (sectionId && sectionId !== result.sectionId)) {
     throw new Error('The selected class or section is unavailable for this account.')

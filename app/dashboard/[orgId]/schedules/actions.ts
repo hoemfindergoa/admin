@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { managedClassDirectory } from '@/lib/school-classes'
 
 async function getSchedulesAccess(orgId: string) {
   const supabase = createClient(await cookies())
@@ -41,17 +42,13 @@ export async function getSchedulesWorkspace(orgId: string) {
     admin.from('school_subjects').select('id, class_id, name, color_code').eq('org_id', orgId).order('name'),
   ])
   
-  if (eventsError || slotsError) {
-    return { events: [], slots: [], classes: classes ?? [], sections: sections ?? [], subjects: subjects ?? [], schemaReady: false }
-  }
-  
-  return { 
-    events: events ?? [], 
-    slots: slots ?? [],
-    classes: classes ?? [],
-    sections: sections ?? [],
+  const schemaReady = !eventsError && !slotsError
+  return {
+    events: schemaReady ? events ?? [] : [],
+    slots: schemaReady ? slots ?? [] : [],
+    ...managedClassDirectory(classes, sections),
     subjects: subjects ?? [],
-    schemaReady: true
+    schemaReady,
   }
 }
 

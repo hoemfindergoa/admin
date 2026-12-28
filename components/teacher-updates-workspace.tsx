@@ -2,13 +2,27 @@
 
 import { FormEvent, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Award, BookOpenCheck, CalendarDays, Plus, Send, X } from 'lucide-react'
+import { Award, BookOpenCheck, ClipboardList, History, Loader2, Plus, Send, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { createTeacherClassUpdate } from '@/app/teacher/[orgId]/actions'
+import { ClassUpdateRow, type ClassUpdate } from '@/components/class-update-row'
+import { SchoolDashboardSurface } from '@/components/school-dashboard-surface'
+import { directory } from '@/components/school-directory'
+import { schoolForm } from '@/components/school-form'
+import { OperationsEmpty, OperationsHeader, PanelHeading, operationsPanel } from '@/components/school-operations'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
+const control = cn(schoolForm.control, 'w-full border px-2.5')
+type UpdateData = {
+  classes: { id: string; name: string }[]
+  sections: { id: string; class_id: string; name: string }[]
+  classUpdates: ClassUpdate[]
+}
 type UpdateKind = 'HOMEWORK' | 'MOTIVATION'
 
-export function TeacherUpdatesWorkspace({ orgId, data }: { orgId: string; data: any }) {
+export function TeacherUpdatesWorkspace({ orgId, data }: { orgId: string; data: UpdateData }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [kind, setKind] = useState<UpdateKind>('HOMEWORK')
@@ -36,65 +50,106 @@ export function TeacherUpdatesWorkspace({ orgId, data }: { orgId: string; data: 
     })
   }
 
-  const className = (id: string) => data.classes.find((item: any) => item.id === id)?.name ?? 'Class'
-  const sectionName = (id: string | null) => data.sections.find((item: any) => item.id === id)?.name ?? 'All sections'
+  const className = (id: string) => data.classes.find((item) => item.id === id)?.name ?? 'Class'
+  const sectionName = (id: string | null) => data.sections.find((item) => item.id === id)?.name ?? 'All sections'
   const filteredUpdates = filterClassId === 'all'
     ? data.classUpdates ?? []
-    : (data.classUpdates ?? []).filter((item: any) => item.class_id === filterClassId)
+    : (data.classUpdates ?? []).filter((item) => item.class_id === filterClassId)
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div><h2 className="text-lg font-semibold">Class updates</h2><p className="text-sm text-base-content/65">Homework and notes shared with families.</p></div>
-        <button type="button" className={`btn btn-sm sm:btn-md ${composerOpen ? 'btn-ghost' : 'btn-primary'}`} onClick={() => setComposerOpen((open) => !open)}>
-          {composerOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}{composerOpen ? 'Close' : 'Share an update'}
-        </button>
-      </div>
+    <SchoolDashboardSurface compact franchise>
+      <OperationsHeader scene="discovery" title="Homework & notes">
+        <p>Share classwork and encouragement with families in your assigned sections.</p>
+        <div className="mt-3">
+          <Button type="button" variant={composerOpen ? 'outline' : 'default'} aria-expanded={composerOpen}
+            className={composerOpen ? directory.secondary : directory.primary} onClick={() => setComposerOpen((open) => !open)}>
+            {composerOpen ? <X aria-hidden="true" className="size-4" /> : <Plus aria-hidden="true" className="size-4" />}
+            {composerOpen ? 'Close' : 'Share an update'}
+          </Button>
+        </div>
+      </OperationsHeader>
 
-      {composerOpen && <section className="card card-border bg-base-100 shadow-sm">
-        <div className="card-body p-5 sm:p-6">
-          <div>
-            <h2 className="card-title">New class update</h2>
-            <p className="mt-1 text-sm text-base-content/70">Choose the class and section whose families should receive this update.</p>
-          </div>
-          {!data.classes.length ? <div className="alert alert-warning mt-4"><BookOpenCheck className="h-5 w-5" /><span>Ask your school admin to assign you to a class or subject first.</span></div> : (
-            <form onSubmit={submit} className="mt-4 space-y-4">
-              <div className="join w-full">
-                <button type="button" onClick={() => setKind('HOMEWORK')} aria-pressed={kind === 'HOMEWORK'} className={`btn join-item flex-1 ${kind === 'HOMEWORK' ? 'btn-primary' : 'btn-outline'}`}><BookOpenCheck className="h-4 w-4" />Homework</button>
-                <button type="button" onClick={() => setKind('MOTIVATION')} aria-pressed={kind === 'MOTIVATION'} className={`btn join-item flex-1 ${kind === 'MOTIVATION' ? 'btn-primary' : 'btn-outline'}`}><Award className="h-4 w-4" />Motivation</button>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="form-control"><span className="label label-text font-medium">Class</span><select name="class_id" required value={selectedClassId} className="select select-bordered w-full" onChange={(event) => setSelectedClassId(event.target.value)}>{data.classes.map((item: any) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <label className="form-control"><span className="label label-text font-medium">Section</span><select key={selectedClassId} name="section_id" required className="select select-bordered w-full"><option value="">Select assigned section</option>{data.sections.filter((item: any) => item.class_id === selectedClassId).map((item: any) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              </div>
-              <label className="form-control"><span className="label label-text font-medium">{kind === 'HOMEWORK' ? 'Homework title' : 'Title'}</span><input name="title" required maxLength={120} className="input input-bordered w-full" placeholder={kind === 'HOMEWORK' ? 'e.g. Read pages 12–14' : 'e.g. A thought for today'} /></label>
-              <label className="form-control"><span className="label label-text font-medium">Details</span><textarea name="body" required maxLength={5000} rows={5} className="textarea textarea-bordered w-full leading-6" placeholder={kind === 'HOMEWORK' ? 'Add instructions, materials to bring, or how to complete the task.' : 'Write an encouraging thought for students and families.'} /></label>
-              {kind === 'HOMEWORK' && <label className="form-control max-w-xs"><span className="label label-text font-medium">Due date <span className="text-base-content/50">(optional)</span></span><input name="due_date" type="date" className="input input-bordered w-full" /></label>}
-              <div className="card-actions justify-end border-t border-base-300 pt-4"><button type="submit" disabled={pending || !data.classes.length} className="btn btn-primary">{pending ? <span className="loading loading-spinner loading-sm" /> : <Send className="h-4 w-4" />}{pending ? 'Sharing…' : 'Share with parents'}</button></div>
-            </form>
+      <div className={cn('grid items-start gap-4', composerOpen && '@min-[940px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]')}>
+        {composerOpen && (
+          <section className={cn(operationsPanel, '@container')}>
+            <PanelHeading icon={ClipboardList} tone="blue" title="New class update" />
+            {!data.classes.length ? (
+              <OperationsEmpty icon={BookOpenCheck} title="No assigned classes">
+                Ask your school admin to assign you to a class or subject first.
+              </OperationsEmpty>
+            ) : (
+              <form onSubmit={submit} className="space-y-3 p-4 @min-[520px]:px-5">
+                <div role="group" aria-label="Update type" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                  {([
+                    { id: 'HOMEWORK', label: 'Homework', icon: BookOpenCheck },
+                    { id: 'MOTIVATION', label: 'Motivation', icon: Award },
+                  ] as const).map(({ id, label, icon: Icon }) => (
+                    <button key={id} type="button" onClick={() => setKind(id)} aria-pressed={kind === id}
+                      className={cn('flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-blue-500 @min-[440px]:text-[13px]',
+                        kind !== id ? 'text-slate-600 hover:text-slate-950' : cn('bg-white shadow-xs', id === 'HOMEWORK' ? 'text-[#1556ad]' : 'text-emerald-700'))}>
+                      <Icon aria-hidden="true" className="hidden size-4 @min-[360px]:block" />{label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid gap-3 @min-[440px]:grid-cols-2">
+                  <label className={schoolForm.field}>
+                    <span className={schoolForm.label}>Class</span>
+                    <select name="class_id" required value={selectedClassId} className={control} onChange={(event) => setSelectedClassId(event.target.value)}>
+                      {data.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                  <label className={schoolForm.field}>
+                    <span className={schoolForm.label}>Section</span>
+                    <select key={selectedClassId} name="section_id" required className={control}>
+                      <option value="">Select section</option>
+                      {data.sections.filter((item) => item.class_id === selectedClassId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label className={schoolForm.field}>
+                  <span className={schoolForm.label}>{kind === 'HOMEWORK' ? 'Homework title' : 'Title'}</span>
+                  <Input name="title" required maxLength={120} className={schoolForm.control} placeholder={kind === 'HOMEWORK' ? 'e.g. Read pages 12–14' : 'e.g. A thought for today'} />
+                </label>
+                <label className={schoolForm.field}>
+                  <span className={schoolForm.label}>Details</span>
+                  <textarea name="body" required maxLength={5000} rows={4} className={cn(control, 'h-auto min-h-28 resize-y py-2 leading-6')}
+                    placeholder={kind === 'HOMEWORK' ? 'Add instructions, materials to bring, or how to complete the task.' : 'Write an encouraging thought for students and families.'} />
+                </label>
+                <div className="flex flex-col gap-4 @min-[420px]:flex-row @min-[420px]:items-end @min-[420px]:justify-end">
+                  {kind === 'HOMEWORK' && (
+                    <label className={cn(schoolForm.field, 'flex-1')}>
+                      <span className={schoolForm.label}>Due date <span className="font-normal text-slate-500">(optional)</span></span>
+                      <Input name="due_date" type="date" className={schoolForm.control} />
+                    </label>
+                  )}
+                  <Button type="submit" disabled={pending || !data.classes.length} className={schoolForm.primary}>
+                    {pending ? <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : <Send aria-hidden="true" className="size-4" />}
+                    {pending ? 'Sharing…' : 'Share with parents'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
+
+        <section className={cn(operationsPanel, '@container')}>
+          <PanelHeading icon={History} tone="violet" title="Recently shared"
+            trailing={data.classes.length > 1 && (
+              <select aria-label="Filter by class" className={cn(directory.filter, 'h-9 w-full flex-none @min-[420px]:w-auto @min-[420px]:max-w-48')}
+                value={filterClassId} onChange={(event) => setFilterClassId(event.target.value)}>
+                <option value="all">All assigned classes</option>
+                {data.classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            )} />
+          {filteredUpdates.length ? filteredUpdates.slice(0, 12).map((item) => (
+            <ClassUpdateRow key={item.id} item={item} audience={`${className(item.class_id)} · ${sectionName(item.section_id)}`} />
+          )) : (
+            <OperationsEmpty icon={BookOpenCheck} title="No updates for this class yet">
+              Share homework or a class note when you’re ready.
+            </OperationsEmpty>
           )}
-        </div>
-      </section>}
-
-      <section className="card card-border bg-base-100 shadow-sm">
-        <div className="card-body p-5 sm:p-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div><h2 className="card-title">Recently shared</h2><p className="mt-1 text-sm text-base-content/70">Visible to linked families in the selected class.</p></div>
-            {data.classes.length > 1 && <label className="form-control w-full sm:w-56"><span className="label py-1"><span className="label-text text-xs">Filter by class</span></span><select className="select select-bordered select-sm" value={filterClassId} onChange={(event) => setFilterClassId(event.target.value)}><option value="all">All assigned classes</option>{data.classes.map((item: any) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-          </div>
-          <div className="mt-2 space-y-3">
-            {filteredUpdates.length ? filteredUpdates.slice(0, 12).map((item: any) => (
-              <details key={item.id} className="group rounded-box border border-base-300 px-4 py-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-                  <span className="flex min-w-0 items-center gap-2"><span className={`badge badge-sm shrink-0 ${item.kind === 'HOMEWORK' ? 'badge-info' : 'badge-success'}`}>{item.kind === 'HOMEWORK' ? 'Homework' : 'Note'}</span><span className="truncate text-sm font-semibold">{item.title}</span></span>
-                  <span className="shrink-0 text-xs text-base-content/55">{new Date(item.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
-                </summary>
-                <div className="mt-3 border-t border-base-200 pt-3"><p className="whitespace-pre-wrap text-sm leading-6 text-base-content/75">{item.body}</p><p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/55"><span>{className(item.class_id)} · {sectionName(item.section_id)}</span>{item.due_date && <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />Due {new Date(`${item.due_date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>}</p></div>
-              </details>
-            )) : <div className="rounded-box border border-dashed border-base-300 px-5 py-10 text-center text-sm text-base-content/60">No updates for this class yet. Share homework or a class note when you’re ready.</div>}
-          </div>
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </SchoolDashboardSurface>
   )
 }

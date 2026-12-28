@@ -16,13 +16,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { addSchoolClass, addSchoolSection, addSchoolSubject, assignTeacherToSection, assignTeacherToSubject, deleteSchoolClass, deleteSchoolSection, deleteSchoolSubject } from '@/app/dashboard/[orgId]/school/actions'
 import { cn } from '@/lib/utils'
+import { CLASS_OPTIONS } from '@/lib/school-classes'
 import { toast } from 'sonner'
 import Link from 'next/link'
 
 type SchoolTeacher = { id: string; name: string; email: string; phone: string | null; status: string }
 type SchoolHouse = { id: string; name: string; color: string }
 type SchoolData = {
-  classes: { id: string; name: string; sort_order: number }[]
+  classes: { id: string; name: string }[]
   sections: { id: string; class_id: string; name: string }[]
   subjects: { id: string; class_id: string; section_id: string; name: string; knowledge_type: string | null; is_compulsory: boolean }[]
   teachers: SchoolTeacher[]
@@ -44,7 +45,6 @@ type SchoolData = {
 }
 
 type TeacherTarget = { kind: 'section' | 'subject'; id: string; label: string } | null
-const CLASS_OPTIONS = ['Preschool', 'Day Care', 'Pre Nursery', 'Nursery', 'LKG', 'UKG', ...Array.from({ length: 12 }, (_, i) => `Class ${i + 1}`)]
 const SECTION_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
 export function SchoolManager({ orgId, initialData }: { orgId: string; initialData: SchoolData }) {
@@ -187,7 +187,7 @@ export function SchoolManager({ orgId, initialData }: { orgId: string; initialDa
     })
   }
 
-  const availableClasses = CLASS_OPTIONS.filter(name => !data.classes.some(cls => cls.name === name))
+  const availableClasses = CLASS_OPTIONS.filter(name => !data.classes.some(cls => cls.name.trim().toLowerCase() === name.toLowerCase()))
   const studentsHref = `/dashboard/${orgId}/students?class=${selectedClass?.id}&section=${selectedSection?.id}`
   const classLabel = `${selectedClass?.name} · Section ${selectedSection?.name}`
 
@@ -216,7 +216,7 @@ export function SchoolManager({ orgId, initialData }: { orgId: string; initialDa
   return (
     <SchoolDashboardSurface franchise compact>
       <div className={panel}>
-        <SchoolPageHeader title="Manage school">
+        <SchoolPageHeader scene="library" title="Manage school">
           <p className="flex flex-wrap items-center gap-x-2 tabular-nums">
             <span>{data.classes.length} {data.classes.length === 1 ? 'class' : 'classes'}</span>
             <span aria-hidden="true" className="text-slate-400">·</span>
@@ -683,7 +683,7 @@ type ActionSheetProps = {
 function SchoolActionSheet({ open, onOpenChange, title, description, action, disabled, pending, onSubmit, children }: ActionSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SchoolSheetContent title={title} description={description}>
+      <SchoolSheetContent scene="library" title={title} description={description}>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
           <div className={schoolForm.scrollBody}>{children}</div>
           <SchoolSheetFooter error={null}>

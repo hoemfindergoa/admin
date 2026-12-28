@@ -11,6 +11,7 @@ import { OperationsEmpty, OperationsHeader, operationsPanel } from '@/components
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { schoolClassName } from '@/lib/school-classes'
 
 type Relation = { name: string } | { name: string }[] | null
 type Student = {
@@ -45,7 +46,7 @@ export function CommunicationWorkspace({ orgId, students, parents, teachers, cur
 
   return (
     <SchoolDashboardSurface compact franchise>
-      <OperationsHeader title="Communication">Messages with parents and guardians</OperationsHeader>
+      <OperationsHeader scene="letters" title="Communication">Messages with parents and guardians</OperationsHeader>
       <div className={cn(operationsPanel, 'grid h-[max(24rem,calc(100dvh-14rem))] grid-rows-[minmax(0,1fr)] @min-[750px]:grid-cols-[minmax(17rem,29%)_1fr]')}>
         <section aria-label="Students" className={cn('min-h-0 min-w-0 flex-col border-slate-200 @min-[750px]:flex @min-[750px]:border-r', student ? 'hidden' : 'flex')}>
           <div className="space-y-3 border-b border-slate-100 p-4">
@@ -60,7 +61,8 @@ export function CommunicationWorkspace({ orgId, students, parents, teachers, cur
             {!filteredStudents.length && <p className="px-3 py-8 text-center text-[13px] text-slate-500">No students found.</p>}
             {filteredStudents.map(item => {
               const active = item.id === selectedStudentId
-              const details = [relationName(item.school_classes), relationName(item.school_sections)].filter(Boolean).join(' ')
+              const className = schoolClassName(relationName(item.school_classes))
+              const details = className ? [className, relationName(item.school_sections)].filter(Boolean).join(' ') : ''
               return (
                 <button key={item.id} type="button" aria-pressed={active}
                   onClick={event => { lastSelection.current = event.currentTarget; setSelectedStudentId(item.id) }}

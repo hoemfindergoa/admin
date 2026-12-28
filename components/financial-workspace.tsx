@@ -68,7 +68,7 @@ export function FinancialWorkspace({ orgId, kind, students = [], payments = [], 
 
   return (
     <SchoolDashboardSurface compact franchise>
-      <OperationsHeader title={isFees ? 'Fee Manager' : 'Expenses'} metrics={[
+      <OperationsHeader scene={isFees ? 'savings' : 'accounts'} title={isFees ? 'Fee Manager' : 'Expenses'} metrics={[
         { label: isFees ? 'Collected all time' : 'Total expenses', value: money(isFees ? paymentTotal : expenseTotal), icon: Banknote, tone: 'blue' },
         { label: isFees ? 'Collected this month' : 'Spent this month', value: money(monthTotal), icon: CalendarDays, tone: 'green' },
       ]}>

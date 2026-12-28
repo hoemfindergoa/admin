@@ -87,7 +87,7 @@ export function PayrollWorkspace({ orgId, data }: { orgId: string; data: Payroll
 
   return (
     <SchoolDashboardSurface compact franchise>
-      <OperationsHeader title="Payroll">Staff salaries, pay runs and tax settings</OperationsHeader>
+      <OperationsHeader scene="payroll" title="Payroll">Staff salaries, pay runs and tax settings</OperationsHeader>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 space-y-4">
         <div className={operationsPanel}>
@@ -190,7 +190,7 @@ export function PayrollWorkspace({ orgId, data }: { orgId: string; data: Payroll
       </Tabs>
 
       <Sheet open={isStaffSheetOpen} onOpenChange={setIsStaffSheetOpen}>
-        <SchoolSheetContent title="Edit compensation" description={selectedStaff?.name ?? 'Staff salary details'}>
+        <SchoolSheetContent scene="accounts" title="Edit compensation" description={selectedStaff?.name ?? 'Staff salary details'}>
           {selectedStaff && (
             <form action={saveCompensation} className="flex min-h-0 flex-1 flex-col">
               <div className={schoolForm.scrollBody}>

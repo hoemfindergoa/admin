@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
+import { schoolClassName } from '@/lib/school-classes'
 
 import { loadFeeData, monthlyColumns, paymentColumns } from '@/lib/school-fee-data'
 import { feeAmount, frequencies, monthPattern, paise, paymentMethods, schoolToday, studentBill, type FeePayment, type FeePlan } from '@/lib/school-fees'
@@ -120,8 +121,8 @@ export async function createFeePlan(orgId: string, form: FormData): Promise<FeeP
   }
   const admin = createAdminClient()
   if (classId) {
-    const { data } = await admin.from('school_classes').select('id').eq('org_id', orgId).eq('id', classId).maybeSingle()
-    if (!data) throw new Error('Select a class from this school.')
+    const { data } = await admin.from('school_classes').select('name').eq('org_id', orgId).eq('id', classId).maybeSingle()
+    if (!schoolClassName(data?.name)) throw new Error('Select a class from this school.')
   }
   const { data: sameName, error: readError } = await admin.from('school_fee_structures')
     .select('*').eq('org_id', orgId).ilike('name', name.replace(/[\\%_]/g, '\\$&'))
