@@ -182,10 +182,12 @@ export async function updateOrganization(orgId: string, formData: FormData) {
   const name = String(formData.get('name') ?? '').trim()
   if (!name) throw new Error('Enter a franchise name.')
   const franchise_brand = formData.get('franchise_brand') as string
-  const affiliation = formData.get('affiliation') as string
-  const session_start_date = formData.get('session_start_date') as string
-  const session_end_date = formData.get('session_end_date') as string
-  const course_type = formData.get('course_type') as string
+  // Only the standalone edit page submits academic details.
+  const academics = Object.fromEntries(
+    ['affiliation', 'course_type', 'session_start_date', 'session_end_date']
+      .filter(field => formData.has(field))
+      .map(field => [field, formData.get(field)])
+  )
   const email = String(formData.get('email') ?? '').trim() || null
   const phone = String(formData.get('phone') ?? '').trim() || null
   const address = String(formData.get('address') ?? '').trim() || null
@@ -218,10 +220,7 @@ export async function updateOrganization(orgId: string, formData: FormData) {
     .update({
       name,
       franchise_brand,
-      affiliation,
-      session_start_date,
-      session_end_date,
-      course_type,
+      ...academics,
       email,
       phone,
       address,

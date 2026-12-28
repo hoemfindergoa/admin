@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createBrowserClient } from '@supabase/ssr'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Loader2 } from 'lucide-react'
+import { AuthCard, AuthError, AuthField, AuthSubmit, PasswordLinkCard, authSpacing } from '@/components/school-auth'
 
 export default function SetPasswordPage() {
   const router = useRouter()
@@ -121,42 +120,36 @@ export default function SetPasswordPage() {
     })
   }
 
+  if (!authReady) {
+    return (
+      <AuthCard title="Set your" accent="password" description="We’re checking your invitation or reset link." backToLogin>
+        <p role="status" className="flex items-center justify-center gap-2 rounded-xl bg-blue-50 p-3 text-sm font-medium text-[#1556ad]">
+          <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" /> Verifying link…
+        </p>
+      </AuthCard>
+    )
+  }
+
+  if (!authenticated) {
+    return (
+      <PasswordLinkCard retry email={email} setEmail={setEmail} sent={linkSent} error={error}
+        pending={isPending} onSubmit={requestPasswordLink} />
+    )
+  }
+
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <div className="w-full max-w-md space-y-5 rounded-xl border bg-background p-8 shadow-sm">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold">Set your password</h1>
-          <p className="text-sm text-muted-foreground">Create a password to sign in with your email. You can also continue using Google.</p>
-        </div>
-        {!authReady && <p className="text-sm text-muted-foreground">Verifying your invitation…</p>}
-        {authReady && authenticated && <form onSubmit={submit} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="new-password">Password</Label>
-            <Input id="new-password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirm-password">Confirm password</Label>
-            <Input id="confirm-password" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} />
-          </div>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={isPending}>
-            {isPending ? 'Saving password…' : 'Save password'}
-          </Button>
-        </form>}
-        {error && !authenticated && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {authReady && !authenticated && (linkSent ? (
-          <p className="rounded-md bg-muted p-3 text-sm">If an account exists for that address, a password setup link is on its way. Open the link in this browser.</p>
-        ) : (
-          <form onSubmit={requestPasswordLink} className="space-y-3 border-t pt-4">
-            <p className="text-sm text-muted-foreground">If you already accepted the invite, request a password setup link to verify your account.</p>
-            <Label htmlFor="setup-email">Account email</Label>
-            <Input id="setup-email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
-            <Button type="submit" variant="outline" className="w-full" disabled={isPending}>
-              {isPending ? 'Sending link…' : 'Email me a password link'}
-            </Button>
-          </form>
-        ))}
-      </div>
-    </main>
+    <AuthCard title="Set your" accent="password" backToLogin
+      description="Create a password to sign in with your email. You can still use Google to sign in.">
+      <form onSubmit={submit} className={authSpacing}>
+        <AuthField id="new-password" label="New password" type="password" autoComplete="new-password"
+          placeholder="At least 8 characters" minLength={8} required value={password}
+          onChange={event => setPassword(event.target.value)} />
+        <AuthField id="confirm-password" label="Confirm password" type="password" autoComplete="new-password"
+          placeholder="Re-enter your password" minLength={8} required value={confirmPassword}
+          onChange={event => setConfirmPassword(event.target.value)} />
+        <AuthError message={error} />
+        <AuthSubmit pending={isPending} pendingLabel="Saving password…">Save password</AuthSubmit>
+      </form>
+    </AuthCard>
   )
 }

@@ -12,11 +12,12 @@ import supabase from "@/utils/supabase/supabase";
 
 export default function Footer() {
   const pathname = usePathname()
-  const isHome = pathname === '/'
+  const isAuthPage = ['/login', '/forgot-password', '/set-password'].includes(pathname)
+  const showSiteFooter = pathname !== '/' && !isAuthPage
   const [isHealthy, setIsHealthy] = useState(false);
 
   useEffect(() => {
-    if (isHome) return
+    if (!showSiteFooter) return
     const checkSupabaseHealth = async () => {
       try {
         const { data, error } = await supabase
@@ -34,9 +35,22 @@ export default function Footer() {
       }
     };
     checkSupabaseHealth();
-  }, [isHome]);
+  }, [showSiteFooter]);
 
-  if (isHome || pathname.startsWith('/teacher/') || pathname.startsWith('/parent/')) return null
+  if (isAuthPage) {
+    return (
+      <footer className="flex min-h-14 flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-600 [&_a:hover]:text-[#1556ad] [&_a:focus-visible]:outline-blue-500">
+        <Link href="/#erp" className="hidden sm:inline">School ERP</Link>
+        <Link href="/#crm" className="hidden sm:inline">Admissions CRM</Link>
+        <Link href="/#franchise" className="hidden sm:inline">Franchises</Link>
+        <Link href="/#contact">Contact</Link>
+        <Link href="/privacypolicy">Privacy policy</Link>
+        <span>Built by <a href="https://scalesaas.ashishrohilla.co.in/" target="_blank" rel="noreferrer">ScaleSaaS</a></span>
+      </footer>
+    )
+  }
+
+  if (!showSiteFooter || pathname.startsWith('/teacher/') || pathname.startsWith('/parent/')) return null
 
   return (
     <footer className="bg-white border-t border-gray-200 font-sans">

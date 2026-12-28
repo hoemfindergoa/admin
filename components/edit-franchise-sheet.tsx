@@ -2,18 +2,11 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Banknote, BookOpen, Building2, Check, Contact, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { Banknote, Building2, Check, Contact, Loader2, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Sheet, SheetClose, SheetTrigger } from '@/components/ui/sheet'
 import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
 import { FranchiseIdentityFields } from '@/components/franchise-identity-fields'
@@ -68,19 +61,11 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  
-  const initialAffiliationMode = ['CBSE', 'ICSE', 'State Board'].includes(org.affiliation || '') ? 'select' : (org.affiliation ? 'custom' : 'select')
-  const [affiliationMode, setAffiliationMode] = useState<'select' | 'custom'>(initialAffiliationMode)
-  const [affiliationValue, setAffiliationValue] = useState(org.affiliation || '')
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setError(null)
     const formData = new FormData(e.currentTarget)
-    
-    if (affiliationMode === 'custom') {
-      formData.set('affiliation', affiliationValue)
-    }
 
     startTransition(async () => {
       try {
@@ -145,79 +130,6 @@ export function EditFranchiseSheet({ org, trigger }: EditFranchiseSheetProps) {
               <div className={schoolForm.scrollBody}>
                 <FranchiseIdentityFields idPrefix="ef" disabled={isPending} values={org} />
                 <input type="hidden" name="logo_url" value={org.logo_url || ''} />
-
-                <SchoolFormSection icon={BookOpen} tone="violet" title="Academics">
-                  <div className={schoolForm.grid}>
-                    <div className={schoolForm.field}>
-                      <Label htmlFor="ef-affiliation" className={schoolForm.label}>Affiliation / board</Label>
-                      {affiliationMode === 'select' ? (
-                        <Select
-                          name="affiliation"
-                          defaultValue={initialAffiliationMode === 'select' ? (org.affiliation || undefined) : undefined}
-                          disabled={isPending}
-                          onValueChange={(val) => {
-                            if (val === 'custom') {
-                              setAffiliationMode('custom')
-                            } else {
-                              setAffiliationValue(val)
-                            }
-                          }}
-                        >
-                          <SelectTrigger id="ef-affiliation" className={schoolForm.control}>
-                            <SelectValue placeholder="Select affiliation" />
-                          </SelectTrigger>
-                          <SelectContent className={schoolForm.menu}>
-                            <SelectItem value="CBSE">CBSE</SelectItem>
-                            <SelectItem value="ICSE">ICSE</SelectItem>
-                            <SelectItem value="State Board">State Board</SelectItem>
-                            <SelectItem value="custom" className="font-medium text-[#1556ad]">+ Enter custom affiliation</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <>
-                          <Input
-                            id="ef-affiliation"
-                            placeholder="Enter custom affiliation"
-                            value={affiliationValue}
-                            onChange={(e) => setAffiliationValue(e.target.value)}
-                            disabled={isPending}
-                            className={schoolForm.control}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setAffiliationMode('select')}
-                            className="cursor-pointer self-start text-xs font-medium text-[#1556ad] underline-offset-4 hover:underline focus-visible:outline-blue-600"
-                          >
-                            Select from existing
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    <div className={schoolForm.field}>
-                      <Label htmlFor="ef-course_type" className={schoolForm.label}>Course type</Label>
-                      <Select name="course_type" defaultValue={org.course_type || undefined} disabled={isPending}>
-                        <SelectTrigger id="ef-course_type" className={schoolForm.control}>
-                          <SelectValue placeholder="Select course type" />
-                        </SelectTrigger>
-                        <SelectContent className={schoolForm.menu}>
-                          <SelectItem value="Pre Primary">Pre Primary</SelectItem>
-                          <SelectItem value="Primary">Primary</SelectItem>
-                          <SelectItem value="Middle School">Middle School</SelectItem>
-                          <SelectItem value="Secondary School">Secondary School</SelectItem>
-                          <SelectItem value="Senior Secondary School">Senior Secondary School</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className={schoolForm.field}>
-                      <Label htmlFor="ef-session_start_date" className={schoolForm.label}>Session start</Label>
-                      <Input type="date" id="ef-session_start_date" name="session_start_date" defaultValue={org.session_start_date ?? ''} disabled={isPending} className={schoolForm.control} />
-                    </div>
-                    <div className={schoolForm.field}>
-                      <Label htmlFor="ef-session_end_date" className={schoolForm.label}>Session end</Label>
-                      <Input type="date" id="ef-session_end_date" name="session_end_date" defaultValue={org.session_end_date ?? ''} disabled={isPending} className={schoolForm.control} />
-                    </div>
-                  </div>
-                </SchoolFormSection>
 
                 <SchoolFormSection icon={Contact} tone="green" title="School contact">
                   <div className={schoolForm.grid}>
