@@ -4,12 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/utils/supabase/admin'
-import { managedClassDirectory, managedClasses, schoolClassName } from '@/lib/school-classes'
+import { managedClassDirectory, schoolClassName } from '@/lib/school-classes'
+import { validateStudentImport } from '@/lib/student-import'
+import type { StudentImportRow } from '@/lib/student-import-file'
+
+class StudentAccessError extends Error {}
 
 async function getStudentAccess(orgId: string) {
   const supabase = createClient(await cookies())
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Please sign in to continue.')
+  if (!user) throw new StudentAccessError('Please sign in to continue.')
   const [{ data: org }, { data: member }] = await Promise.all([
     supabase.from('organizations').select('owner_id').eq('id', orgId).maybeSingle(),
     supabase.from('organization_users').select('role, permissions, status').eq('org_id', orgId).eq('user_id', user.id).maybeSingle(),
@@ -18,7 +22,7 @@ async function getStudentAccess(orgId: string) {
     member?.role === 'FRANCHISE_ADMIN' || (Array.isArray(member.permissions) &&
       (member.permissions.includes('students') || member.permissions.includes('manage_school')))
   ))
-  if (!allowed) throw new Error('You do not have permission to manage students.')
+  if (!allowed) throw new StudentAccessError('You do not have permission to manage students.')
   return supabase
 }
 
@@ -205,95 +209,78 @@ async function linkOrInviteParent(admin: ReturnType<typeof createAdminClient>, o
   if (linkError) throw new Error(`Could not link parent to student: ${linkError.message}`)
 }
 
-type StudentImportRow = { [key: string]: string | undefined; student_name?: string; admission_number?: string; date_of_birth?: string; gender?: string; phone?: string; student_type?: string; category?: string; guardian_name?: string; guardian_phone?: string; guardian_email?: string; class?: string; section?: string }
+// Production strips messages from thrown server-action errors. Return only safe,
+// actionable feedback as data, keeping unexpected exceptions on the server.
+function importFailure(errors: string[], saved = false) {
+  return { ok: false as const, errors, saved }
+}
 
 export async function importStudents(orgId: string, rows: StudentImportRow[]) {
-  const supabase = await getStudentAccess(orgId)
+  let supabase: Awaited<ReturnType<typeof getStudentAccess>>
+  try {
+    supabase = await getStudentAccess(orgId)
+  } catch (error) {
+    if (error instanceof StudentAccessError) return importFailure([error.message])
+    throw error
+  }
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Please sign in to continue.')
-  if (!rows.length || rows.length > 500) throw new Error('Import between 1 and 500 students at a time.')
+  if (!user) return importFailure(['Please sign in to continue.'])
+  if (!Array.isArray(rows) || !rows.length || rows.length > 500) return importFailure(['Import between 1 and 500 students at a time.'])
   const [{ data: classes, error: classError }, { data: sections, error: sectionError }, { data: allSubjects, error: subjectError }] = await Promise.all([
     supabase.from('school_classes').select('id, name').eq('org_id', orgId),
     supabase.from('school_sections').select('id, class_id, name').eq('org_id', orgId),
     supabase.from('school_subjects').select('id, class_id, section_id, name').eq('org_id', orgId),
   ])
-  if (classError || sectionError || subjectError) throw new Error(classError?.message ?? sectionError?.message ?? subjectError?.message)
-  const classByName = new Map(managedClasses(classes).map((item) => [item.name.toLowerCase(), item]))
-  const errors: string[] = []
-  const seenAdmissions = new Set<string>()
-  const prepared = rows.map((row, index) => {
-    const line = index + 2
-    const studentName = String(row.student_name ?? '').trim()
-    const studentPhone = String(row.phone ?? '').trim()
-    const studentType = String(row.student_type ?? '').trim() || 'Regular'
-    const category = String(row.category ?? '').trim() || 'General'
-    const classItem = classByName.get(schoolClassName(String(row.class ?? ''))?.toLowerCase() ?? '')
-    const sectionItem = (sections ?? []).find((item) => item.class_id === classItem?.id && item.name.trim().toLowerCase() === String(row.section ?? '').trim().toLowerCase())
-    const admission = String(row.admission_number ?? '').trim()
-    if (!studentName) errors.push(`Row ${line}: student_name is required.`)
-    if (!studentPhone) errors.push(`Row ${line}: phone is required.`)
-    if (!classItem) errors.push(`Row ${line}: class does not match a class in this school.`)
-    if (!sectionItem) errors.push(`Row ${line}: section does not match a section in the selected class.`)
-    const date = String(row.date_of_birth ?? '').trim()
-    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push(`Row ${line}: date_of_birth must use YYYY-MM-DD.`)
-    if (admission) {
-      const normalized = admission.toLowerCase()
-      if (seenAdmissions.has(normalized)) errors.push(`Row ${line}: admission_number is duplicated in this file.`)
-      seenAdmissions.add(normalized)
-    }
-    return {
-      org_id: orgId, student_name: studentName, admission_number: admission || null,
-      created_by: user.id, created_by_email: user.email ?? null, updated_by: user.id, updated_by_email: user.email ?? null,
-      date_of_birth: date || null, gender: String(row.gender ?? '').trim() || null,
-      phone: studentPhone, student_type: studentType, category,
-      roll_number: String(row.roll_number ?? '').trim() || null,
-      registration_number: String(row.registration_number ?? '').trim() || null,
-      transport_type: String(row.transport_type ?? '').trim() || null,
-      email: String(row.email ?? '').trim() || null,
-      guardian_name: String(row.guardian_name ?? '').trim() || null,
-      guardian_phone: String(row.guardian_phone ?? '').trim() || null,
-      guardian_email: String(row.guardian_email ?? '').trim() || null,
-      class_id: classItem?.id, section_id: sectionItem?.id,
-    }
-  })
-  if (errors.length) throw new Error(errors.slice(0, 12).join('\n') + (errors.length > 12 ? `\nAnd ${errors.length - 12} more issue(s).` : ''))
-  const optionalIdsByIndex = rows.map((row, index) => {
-    const raw = String(row.optional_subjects ?? '').trim()
-    if (!raw) return []
-    let requested: string[]
-    if (raw.startsWith('[')) {
-      try { requested = JSON.parse(raw) as string[] } catch { errors.push(`Row ${index + 2}: optional_subjects must be a JSON list or subject names separated by semicolons.`); return [] }
-    } else requested = raw.split(/[;|]/).map((name) => name.trim()).filter(Boolean).map((name) => {
-      const match = (allSubjects ?? []).find((subject) => subject.class_id === prepared[index]?.class_id && subject.section_id === prepared[index]?.section_id && subject.name.trim().toLowerCase() === name.toLowerCase())
-      if (!match) errors.push(`Row ${index + 2}: optional subject "${name}" is not in the selected class and section.`)
-      return match?.id ?? ''
-    })
-    const validIds = requested.filter((id) => (allSubjects ?? []).some((subject) => subject.id === id && subject.class_id === prepared[index]?.class_id && subject.section_id === prepared[index]?.section_id))
-    if (validIds.length !== requested.length) errors.push(`Row ${index + 2}: optional_subjects contains an unknown or out-of-section subject.`)
-    return validIds
-  })
-  if (errors.length) throw new Error(errors.slice(0, 12).join('\n') + (errors.length > 12 ? `\nAnd ${errors.length - 12} more issue(s).` : ''))
-  rows.forEach((row, index) => {
-    const fee = String(row.active_fee ?? '').trim()
-    if (fee && (!Number.isFinite(Number(fee)) || Number(fee) < 0)) errors.push(`Row ${index + 2}: active_fee must be a valid non-negative amount.`)
-    for (const key of ['siblings', 'concessions']) {
-      const raw = String(row[key] ?? '').trim()
-      if (raw) {
-        try { JSON.parse(raw) } catch { errors.push(`Row ${index + 2}: ${key} must contain a valid JSON list.`) }
-      }
-    }
-  })
-  if (errors.length) throw new Error(errors.slice(0, 12).join('\n') + (errors.length > 12 ? `\nAnd ${errors.length - 12} more issue(s).` : ''))
-  const admissions = prepared.filter((row) => row.admission_number).map((row) => row.admission_number as string)
-  if (admissions.length) {
-    const { data: existing, error } = await supabase.from('students').select('admission_number').eq('org_id', orgId).in('admission_number', admissions)
-    if (error) throw new Error(error.message)
-    if (existing?.length) throw new Error(`Admission number already exists: ${existing.map((item) => item.admission_number).join(', ')}`)
+  if (classError || sectionError || subjectError) {
+    return importFailure(['Could not load classes, sections or subjects. Refresh the school directory and try again.'])
   }
-  const { data: insertedStudents, error } = await supabase.from('students').insert(prepared).select('id, guardian_name, guardian_phone, guardian_email')
-  if (error) throw new Error(error.message)
+  const { errors, resolved } = validateStudentImport(rows, classes ?? [], sections ?? [], allSubjects ?? [])
+  if (errors.length) return importFailure(errors)
 
+  const admissions = resolved.flatMap(item => item.admission_number ? [item.admission_number] : [])
+  // Keep the PostgREST request URL short even for the 500-row template.
+  const existingNumbers = new Set<string>()
+  for (let i = 0; i < admissions.length; i += 100) {
+    const { data, error } = await supabase.from('students').select('admission_number').eq('org_id', orgId).in('admission_number', admissions.slice(i, i + 100))
+    if (error) return importFailure(['Could not verify admission numbers. Check your connection and try again.'])
+    for (const item of data ?? []) if (item.admission_number) existingNumbers.add(item.admission_number)
+  }
+  for (const { line, admission_number } of resolved) {
+    if (admission_number && existingNumbers.has(admission_number)) {
+      errors.push(`Row ${line}: admission_number "${admission_number}" already exists in this school. Remove this row or correct the number.`)
+    }
+  }
+  if (errors.length) return importFailure(errors)
+
+  const prepared = rows.map((row, index) => {
+    const get = (key: string) => String(row[key] ?? '').trim()
+    const gender = get('gender')
+    const student = resolved[index]!
+    return {
+      org_id: orgId, student_name: get('student_name'), admission_number: student.admission_number,
+      created_by: user.id, created_by_email: user.email ?? null, updated_by: user.id, updated_by_email: user.email ?? null,
+      date_of_birth: get('date_of_birth') || null,
+      gender: ['Female', 'Male', 'Other'].find(value => value.toLowerCase() === gender.toLowerCase()) ?? (gender || null),
+      phone: get('phone'), student_type: get('student_type') || 'Regular', category: get('category') || 'General',
+      roll_number: get('roll_number') || null, registration_number: get('registration_number') || null,
+      transport_type: get('transport_type') || null, email: get('email') || null,
+      guardian_name: get('guardian_name') || null, guardian_phone: get('guardian_phone') || null,
+      guardian_email: get('guardian_email') || null, class_id: student.class_id, section_id: student.section_id,
+    }
+  })
   const admin = createAdminClient()
+  const { data: insertedStudents, error } = await supabase.from('students').insert(prepared).select('id, guardian_name, guardian_phone, guardian_email')
+  if (error) {
+    if (error.code === '23505') return importFailure(['An admission number already exists in this school. Check for matches including differences in capitalization.'])
+    if (error.code === '23503') return importFailure(['A class or section has changed. Refresh the directory and check the class and section columns.'])
+    if (error.code === '42501') return importFailure(['You do not have permission to import students into this school.'])
+    return importFailure(['The school could not save these students. Check your connection and ask a school administrator to review the import if the problem continues.'])
+  }
+
+  function incompleteImport(reason: string) {
+    revalidatePath(`/dashboard/${orgId}/students`)
+    return importFailure([`Students were saved, but ${reason} Review their profiles before uploading again to avoid duplicates.`], true)
+  }
   const detailKeys = [
     'caste', 'nationality', 'place_of_birth', 'identity_mark', 'pen_no', 'apaar_id', 'student_code', 'religion', 'birth_certificate', 'aadhaar', 'pan', 'blood_group',
     'address_line_1', 'address_line_2', 'city', 'state', 'postal_code', 'country', 'father_name', 'father_phone', 'father_qualification', 'father_occupation', 'father_annual_income', 'father_office_phone', 'father_aadhaar',
@@ -304,32 +291,27 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
   const houseIdByName = new Map<string, string>()
   for (const name of houseNames) {
     const { data: existingHouse, error: lookupError } = await admin.from('school_houses').select('id').eq('org_id', orgId).ilike('name', name).maybeSingle()
-    if (lookupError) throw new Error(lookupError.message)
+    if (lookupError) return incompleteImport(`the house "${name}" could not be verified.`)
     if (existingHouse) houseIdByName.set(name.toLowerCase(), existingHouse.id)
     else {
       const { data: newHouse, error: createError } = await admin.from('school_houses').insert({ org_id: orgId, name }).select('id').single()
-      if (createError || !newHouse) throw new Error(createError?.message ?? `Could not create house ${name}.`)
+      if (createError || !newHouse) return incompleteImport(`the house "${name}" could not be created.`)
       houseIdByName.set(name.toLowerCase(), newHouse.id)
     }
   }
   const detailRows = (insertedStudents ?? []).map((student, index) => {
     const row = rows[index]
     const details = Object.fromEntries(detailKeys.map((key) => [key, String(row?.[key] ?? '').trim() || null]))
-    const parseArray = <T,>(value: string | undefined, fallback: T): T => { if (!value?.trim()) return fallback; try { return JSON.parse(value) as T } catch { throw new Error(`Row ${index + 2}: ${value} is not valid JSON.`) } }
-    const activeFeeRaw = String(row?.active_fee ?? '').trim()
-    const activeFee = activeFeeRaw ? Number(activeFeeRaw) : null
-    if (activeFeeRaw && (!Number.isFinite(activeFee) || activeFee! < 0)) throw new Error(`Row ${index + 2}: active_fee must be a valid non-negative amount.`)
+    const { active_fee, optional_subjects, siblings, concessions } = resolved[index]!
     return {
       org_id: orgId, student_id: student.id, house_id: houseIdByName.get(String(row?.house ?? '').trim().toLowerCase()) ?? null,
-      active_fee: activeFee, optional_subjects: optionalIdsByIndex[index],
-      details, siblings: parseArray<Array<{ name: string; class: string }>>(row?.siblings, []),
-      concessions: parseArray<Array<{ name: string; amount: string; note: string }>>(row?.concessions, []),
+      active_fee, optional_subjects, details, siblings, concessions,
       updated_by: user.id, updated_by_email: user.email ?? null,
     }
   })
   if (detailRows.length) {
     const { error: detailsError } = await admin.from('student_details').insert(detailRows)
-    if (detailsError) throw new Error(detailsError.message)
+    if (detailsError) return incompleteImport('their additional details could not be saved.')
   }
   const parentByEmail = new Map<string, { id: string; name: string; phone: string | null; user_id: string | null; status: string }>()
   const parentWarnings: string[] = []
@@ -342,11 +324,11 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
     let parent = parentByEmail.get(email)
     if (!parent) {
       const { data: existingParent, error: parentLookupError } = await admin.from('school_parents').select('id, name, phone, user_id, status').eq('org_id', orgId).ilike('email', email).maybeSingle()
-      if (parentLookupError) { parentWarnings.push(`Could not look up parent account ${email}: ${parentLookupError.message}`); continue }
+      if (parentLookupError) { parentWarnings.push(`Could not look up parent account ${email}.`); continue }
       if (existingParent) parent = existingParent
       else {
         const { data: createdParent, error: parentCreateError } = await admin.from('school_parents').insert({ org_id: orgId, name: String(student.guardian_name ?? '').trim() || email, email, phone: String(student.guardian_phone ?? '').trim() || null, status: 'PENDING' }).select('id, name, phone, user_id, status').single()
-        if (parentCreateError || !createdParent) { parentWarnings.push(`Could not create parent account ${email}: ${parentCreateError?.message ?? 'Unknown database error'}`); continue }
+        if (parentCreateError || !createdParent) { parentWarnings.push(`Could not create parent account ${email}.`); continue }
         parent = createdParent
       }
       if (!parent.user_id) {
@@ -362,17 +344,17 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
         let accountConfirmed = false
         if (invitationError && /already\s+(been\s+)?registered/i.test(invitationError.message)) {
           const { data: authUsers, error: authListError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 })
-          if (authListError) parentWarnings.push(`Could not find an existing login for ${email}: ${authListError.message}`)
+          if (authListError) parentWarnings.push(`Could not find an existing login for ${email}.`)
           else {
             const existingAuth = authUsers.users.find((item) => item.email?.toLowerCase() === email)
             authUserId = existingAuth?.id ?? null
             accountConfirmed = !!existingAuth?.email_confirmed_at
             if (existingAuth && !existingAuth.email_confirmed_at) {
               const { error: passwordLinkError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
-              if (passwordLinkError) parentWarnings.push(`Could not send a password setup link to ${email}: ${passwordLinkError.message}`)
+              if (passwordLinkError) parentWarnings.push(`Could not send a password setup link to ${email}.`)
             }
           }
-        } else if (invitationError) parentWarnings.push(`Could not send the parent invite to ${email}: ${invitationError.message}`)
+        } else if (invitationError) parentWarnings.push(`Could not send the parent invite to ${email}.`)
         if (authUserId) {
           const { error: parentUpdateError } = await admin.from('school_parents').update({ user_id: authUserId, status: accountConfirmed ? 'ACTIVE' : 'PENDING' }).eq('org_id', orgId).eq('id', parent.id)
           if (parentUpdateError) parentWarnings.push(`Parent account ${email} was invited, but its school link needs admin attention.`)
@@ -382,10 +364,10 @@ export async function importStudents(orgId: string, rows: StudentImportRow[]) {
       parentByEmail.set(email, parent)
     }
     const { error: linkError } = await admin.from('school_parent_students').upsert({ org_id: orgId, parent_id: parent.id, student_id: student.id }, { onConflict: 'org_id,parent_id,student_id', ignoreDuplicates: true })
-    if (linkError) parentWarnings.push(`Could not link ${email} to one of the imported students: ${linkError.message}`)
+    if (linkError) parentWarnings.push(`Could not link ${email} to one of the imported students.`)
   }
   revalidatePath(`/dashboard/${orgId}/students`)
-  return { imported: prepared.length, parentsCreated: parentByEmail.size, parentWarnings: [...new Set(parentWarnings)] }
+  return { ok: true as const, imported: prepared.length, parentsCreated: parentByEmail.size, parentWarnings: [...new Set(parentWarnings)] }
 }
 
 export async function assignStudent(orgId: string, studentId: string, classId: string, sectionId: string) {

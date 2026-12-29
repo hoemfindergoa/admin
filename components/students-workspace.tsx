@@ -7,6 +7,8 @@ import { Download, FileSpreadsheet, GraduationCap, Pencil, Plus, Upload, Home, U
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { schoolClassName } from '@/lib/school-classes'
+import { parseCsv, parseXlsx, toRecords, type StudentImportRow } from '@/lib/student-import-file'
+import { validateStudentImport } from '@/lib/student-import'
 import { directory, DirectoryEmpty, DirectorySearch, DirectoryStatus, PersonAvatar, SchoolDirectory } from '@/components/school-directory'
 import { schoolForm, SchoolFormSection, SchoolSheetContent, SchoolSheetFooter } from '@/components/school-form'
 import { Input } from '@/components/ui/input'
@@ -19,97 +21,11 @@ import { toast } from 'sonner'
 type SchoolClass = { id: string; name: string }
 type Section = { id: string; class_id: string; name: string }
 type Student = { id: string; student_name: string; admission_number: string | null; date_of_birth: string | null; gender: string | null; guardian_name: string | null; guardian_phone: string | null; guardian_email: string | null; class_id: string; section_id: string; status: string; updated_at: string; updated_by_email: string | null;[key: string]: unknown }
-type StudentRow = { student_name: string; admission_number?: string; date_of_birth?: string; gender?: string; guardian_name?: string; guardian_phone?: string; guardian_email?: string; class: string; section: string;[key: string]: string | undefined }
+type ImportFeedback = { title: string; messages: string[]; warning?: boolean }
 type StudentDetail = { student_id: string; house_id: string | null; active_fee: number | null; optional_subjects: string[]; details: Record<string, string | null>; siblings: Array<{ name: string; class: string }>; concessions: Array<{ name: string; amount: string; note: string }>; profile_picture_path: string | null; profile_picture_url?: string | null; updated_at: string; updated_by_email: string | null }
 
 function countLabel(count: number, noun: string, plural = noun + 's') {
   return `${count} ${count === 1 ? noun : plural}`
-}
-
-function parseCsv(source: string): string[][] {
-  const rows: string[][] = []
-  let row: string[] = [], value = '', quoted = false
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]
-    if (quoted) {
-      if (char === '"' && source[i + 1] === '"') { value += '"'; i++ }
-      else if (char === '"') quoted = false
-      else value += char
-    } else if (char === '"') quoted = true
-    else if (char === ',') { row.push(value); value = '' }
-    else if (char === '\n') { row.push(value.replace(/\r$/, '')); rows.push(row); row = []; value = '' }
-    else value += char
-  }
-  if (value || row.length) { row.push(value.replace(/\r$/, '')); rows.push(row) }
-  return rows.filter((item) => item.some((cell) => cell.trim()))
-}
-
-async function unzipText(bytes: Uint8Array, targetName: string): Promise<string | null> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  let eocd = -1
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break }
-  if (eocd < 0) throw new Error('This is not a valid .xlsx workbook.')
-  const count = view.getUint16(eocd + 10, true)
-  let cursor = view.getUint32(eocd + 16, true)
-  const decoder = new TextDecoder()
-  for (let i = 0; i < count; i++) {
-    if (view.getUint32(cursor, true) !== 0x02014b50) break
-    const method = view.getUint16(cursor + 10, true), compressedSize = view.getUint32(cursor + 20, true)
-    const nameLength = view.getUint16(cursor + 28, true), extraLength = view.getUint16(cursor + 30, true), commentLength = view.getUint16(cursor + 32, true)
-    const name = decoder.decode(bytes.slice(cursor + 46, cursor + 46 + nameLength))
-    const localOffset = view.getUint32(cursor + 42, true)
-    if (name === targetName) {
-      const localNameLength = view.getUint16(localOffset + 26, true), localExtraLength = view.getUint16(localOffset + 28, true)
-      const start = localOffset + 30 + localNameLength + localExtraLength
-      const compressed = bytes.slice(start, start + compressedSize)
-      if (method === 0) return decoder.decode(compressed)
-      if (method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('Your browser cannot read compressed Excel workbooks. Please save as .csv and upload again.')
-      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat))
-      return await new Response(stream).text()
-    }
-    cursor += 46 + nameLength + extraLength + commentLength
-  }
-  return null
-}
-
-function columnIndex(reference: string) { return [...reference.match(/[A-Z]+/i)![0].toUpperCase()].reduce((total, char) => total * 26 + char.charCodeAt(0) - 64, 0) - 1 }
-
-async function parseXlsx(file: File): Promise<string[][]> {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  const [sheetXml, sharedXml] = await Promise.all([unzipText(bytes, 'xl/worksheets/sheet1.xml'), unzipText(bytes, 'xl/sharedStrings.xml')])
-  if (!sheetXml) throw new Error('Could not find the first worksheet in this Excel file.')
-  const parser = new DOMParser()
-  const shared = sharedXml ? Array.from(parser.parseFromString(sharedXml, 'application/xml').getElementsByTagName('si')).map((si) => Array.from(si.getElementsByTagName('t')).map((t) => t.textContent ?? '').join('')) : []
-  const xml = parser.parseFromString(sheetXml, 'application/xml')
-  return Array.from(xml.getElementsByTagName('row')).map((row) => {
-    const cells: string[] = []
-    for (const cell of Array.from(row.getElementsByTagName('c'))) {
-      const index = columnIndex(cell.getAttribute('r') ?? 'A1')
-      const type = cell.getAttribute('t')
-      const value = type === 'inlineStr' ? Array.from(cell.getElementsByTagName('t')).map((t) => t.textContent ?? '').join('') : cell.getElementsByTagName('v')[0]?.textContent ?? ''
-      cells[index] = type === 's' ? shared[Number(value)] ?? '' : value
-    }
-    return cells.map((cell) => cell ?? '')
-  }).filter((row) => row.some((cell) => cell.trim()))
-}
-
-function toRecords(matrix: string[][]): StudentRow[] {
-  if (matrix.length < 2) throw new Error('The spreadsheet needs a header row and at least one student row.')
-  const normalize = (value: string) => value.trim().toLowerCase().replace(/[\s-]+/g, '_')
-  const headerRow = matrix[0]?.map(normalize)
-  const aliases: Record<string, string> = { name: 'student_name', student: 'student_name', class_name: 'class', classroom: 'class', section_name: 'section', dob: 'date_of_birth', student_phone: 'phone', parent_name: 'guardian_name', parent_phone: 'guardian_phone', parent_email: 'guardian_email', siblings_json: 'siblings', concessions_json: 'concessions' }
-  const positions = new Map(headerRow?.map((header, index) => [aliases[header] ?? header, index]))
-  const missing = ['student_name', 'class', 'section'].filter((field) => !positions.has(field))
-  if (missing.length) throw new Error(`Missing required column(s): ${missing.join(', ')}.`)
-  return matrix.slice(1).map((cells) => {
-    const get = (header: string) => cells[positions.get(header) ?? -1]?.trim() ?? ''
-    let dob = get('date_of_birth')
-    if (/^\d+(\.\d+)?$/.test(dob) && Number(dob) > 1000) {
-      const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(dob) * 86400000))
-      dob = date.toISOString().slice(0, 10)
-    }
-    return Object.fromEntries([...positions.keys()].map((header) => [header, header === 'date_of_birth' ? dob : get(header)])) as StudentRow
-  }).filter((row) => Object.values(row).some(Boolean))
 }
 
 export function StudentsWorkspace({
@@ -143,7 +59,10 @@ export function StudentsWorkspace({
     ? initialSection : 'all'
 
   const [students, setStudents] = useState(initialStudents)
-  const [rows, setRows] = useState<StudentRow[]>([])
+  const [rows, setRows] = useState<StudentImportRow[]>([])
+  const [feedback, setFeedback] = useState<ImportFeedback | null>(null)
+  const [uploadState, setUploadState] = useState<'reading' | 'importing' | null>(null)
+  const feedbackRef = useRef<HTMLDivElement>(null)
   const [fileName, setFileName] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -162,6 +81,9 @@ export function StudentsWorkspace({
   const lastQueryAction = useRef(`${addStudent ? 'add' : ''}:${editStudent ?? ''}`)
   useEffect(() => setStudents(initialStudents), [initialStudents])
   useEffect(() => {
+    if (feedback) feedbackRef.current?.focus()
+  }, [feedback])
+  useEffect(() => {
     setClassFilter(validInitialClass)
     setSectionFilter(validInitialSection)
   }, [validInitialClass, validInitialSection])
@@ -179,23 +101,61 @@ export function StudentsWorkspace({
   }, [addStudent, editStudent, initialStudents])
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    setError(''); setNotice(''); setRows([]); setFileName('')
+    const file = event.currentTarget.files?.[0]
     if (!file) return
+    // Allow choosing the same filename after correcting it in Excel.
+    event.currentTarget.value = ''
+    setUploadState('reading')
+    setFeedback(null)
+    setNotice('')
+    setRows([])
+    setFileName(file.name)
     try {
       const matrix = file.name.toLowerCase().endsWith('.csv') ? parseCsv(await file.text()) : await parseXlsx(file)
       const parsed = toRecords(matrix)
-      if (parsed.length > 500) throw new Error('Import up to 500 students per upload.')
-      setRows(parsed); setFileName(file.name)
-    } catch (cause) { const message = cause instanceof Error ? cause.message : 'Could not read this file.'; setError(message); toast.error(message) }
+      const { errors } = validateStudentImport(parsed, classes, sections, subjects)
+      if (errors.length) {
+        setFeedback({ title: `Fix ${countLabel(errors.length, 'issue')} and choose the corrected file`, messages: errors })
+        return
+      }
+      setRows(parsed)
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Save the file as .xlsx or .csv and try again.'
+      setFeedback({ title: 'Could not read the spreadsheet', messages: [message] })
+    } finally {
+      setUploadState(null)
+    }
   }
 
-  function doImport() {
-    setError(''); setNotice('')
-    startTransition(async () => {
-      try { const result = await importStudents(orgId, rows); const message = `${result.imported} students imported. ${result.parentsCreated} parent accounts linked or invited.`; setNotice(message); toast.success(message); if (result.parentWarnings.length) toast.warning(result.parentWarnings.join(' ')); setError(result.parentWarnings.join('\n')); setRows([]); setFileName(''); router.refresh() }
-      catch (cause) { const message = cause instanceof Error ? cause.message : 'Import failed.'; setError(message); toast.error(message) }
-    })
+  async function doImport() {
+    if (!rows.length || uploadState) return
+    setUploadState('importing')
+    setFeedback(null)
+    setNotice('')
+    try {
+      const result = await importStudents(orgId, rows)
+      if (!result.ok) {
+        setFeedback({ title: result.saved ? 'Import partially completed' : 'Import stopped', messages: result.errors })
+        if (result.saved) {
+          setRows([])
+          router.refresh()
+        }
+        return
+      }
+      const message = `${result.imported} students imported. ${result.parentsCreated} parent accounts linked or invited.`
+      setNotice(message)
+      toast.success(message)
+      if (result.parentWarnings.length) {
+        setFeedback({ title: 'Check parent accounts', messages: result.parentWarnings, warning: true })
+      }
+      setRows([])
+      setFileName('')
+      router.refresh()
+    } catch {
+      setFeedback({ title: 'Could not confirm the import', messages: ['Refresh the student list before retrying to avoid duplicates. If the upload was interrupted, try a smaller file.'] })
+    } finally {
+      setUploadState(null)
+    }
   }
 
   function saveAssignment(student: Student) {
@@ -327,21 +287,35 @@ export function StudentsWorkspace({
         <SchoolSheetContent scene="backpack" title="Bulk upload students" description="Import up to 500 students from Excel or CSV.">
           <div className={schoolForm.scrollBody}>
             <SchoolFormSection title="Prepare your file" icon={Download} tone="blue">
-              <p className="text-[13px] leading-5 text-slate-600">Use existing class and section names. Enter siblings and concessions as JSON lists. Add photos after import.</p>
+              <p className="text-[13px] leading-5 text-slate-600">Include student_name, phone, class and section. Use a class and section from Manage School. Both “A” and “Section A” work. Use YYYY-MM-DD for dates and JSON lists for siblings and concessions.</p>
               <Button variant="outline" asChild className={directory.secondary}>
                 <a href="/student-import-template.csv" download><Download aria-hidden="true" className="size-4" />Download template</a>
               </Button>
             </SchoolFormSection>
             <SchoolFormSection title="Choose a spreadsheet" icon={FileSpreadsheet} tone="green">
               <Label htmlFor="student-file" className={schoolForm.label}>Excel (.xlsx) or CSV file</Label>
-              <Input id="student-file" type="file" className={schoolForm.file} accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={handleFile} />
-              {fileName && <p className="text-[13px] wrap-anywhere text-slate-600">{fileName} · {rows.length} students ready</p>}
+              <Input id="student-file" type="file" className={schoolForm.file} accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={handleFile} disabled={!!uploadState} />
+              {fileName && <p role="status" className="text-[13px] wrap-anywhere text-slate-600">
+                {fileName}{uploadState === 'reading' ? ' · Checking file…' : rows.length ? ` · ${countLabel(rows.length, 'student')}` : ''}
+              </p>}
+              {feedback && (
+                <div ref={feedbackRef} tabIndex={-1} role="alert" className={cn(
+                  'rounded-xl border p-3 text-[13px] leading-5 wrap-anywhere focus:outline-none',
+                  feedback.warning ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200'
+                    : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200',
+                )}>
+                  <p className="font-semibold">{feedback.title}</p>
+                  <ul tabIndex={0} aria-label={feedback.title} className="mt-1 max-h-[25dvh] list-disc space-y-1 overflow-y-auto overscroll-contain pl-5">
+                    {feedback.messages.map((message, index) => <li key={index}>{message}</li>)}
+                  </ul>
+                </div>
+              )}
               {!!rows.length && (
                 <div className="overflow-auto rounded-xl border border-slate-200">
                   <table className="w-full text-left text-xs [&_td]:p-2 [&_th]:p-2">
-                    <thead className="bg-slate-50 text-slate-600"><tr><th>Student</th><th>Class</th><th>Section</th></tr></thead>
+                    <thead className="bg-slate-50 text-slate-600"><tr><th>Row</th><th>Student</th><th>Class</th><th>Section</th></tr></thead>
                     <tbody>{rows.slice(0, 8).map((row, i) => (
-                      <tr className="border-t border-slate-100" key={i}><td>{row.student_name || 'Missing name'}</td><td>{schoolClassName(row.class) ?? 'Unavailable class'}</td><td>{row.section}</td></tr>
+                      <tr className="border-t border-slate-100" key={i}><td>{row.__row}</td><td>{row.student_name}</td><td>{schoolClassName(row.class)}</td><td>{row.section}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
@@ -351,10 +325,10 @@ export function StudentsWorkspace({
               {notice && <p role="status" className="text-[13px] text-emerald-700">{notice}</p>}
             </SchoolFormSection>
           </div>
-          <SchoolSheetFooter error={error}>
+          <SchoolSheetFooter error={null}>
             <SheetClose asChild><Button variant="outline" className={schoolForm.secondary}>Close</Button></SheetClose>
-            <Button className={schoolForm.primary} onClick={doImport} disabled={isPending || !rows.length || !classes.length || !sections.length}>
-              {isPending ? 'Importing…' : rows.length ? `Import ${countLabel(rows.length, 'student')}` : 'Import students'}
+            <Button className={schoolForm.primary} onClick={doImport} disabled={!!uploadState || !rows.length || !classes.length || !sections.length}>
+              {uploadState === 'importing' ? 'Importing…' : rows.length ? `Import ${countLabel(rows.length, 'student')}` : 'Import students'}
             </Button>
           </SchoolSheetFooter>
         </SchoolSheetContent>
